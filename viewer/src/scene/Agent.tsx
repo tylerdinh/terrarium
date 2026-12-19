@@ -4,6 +4,8 @@ import { HOP_SETTLE, MONO_DEFAULT, type AgentView } from "../model";
 import { Idle } from "./Idle";
 import { theme, type Mood } from "./theme";
 
+const GHOST = "#C9D3DD";
+
 interface AgentProps {
   agent: AgentView;
   time: number;
@@ -73,7 +75,8 @@ export function speakPose(speaking: number, time: number): Pose {
  * @returns The agent's scene graph.
  */
 export function Agent({ agent, time, selected, onSelect, shape, mood, bounce }: AgentProps) {
-  const tint = agent.color ?? MONO_DEFAULT;
+  const tint = agent.ghost ? GHOST : (agent.color ?? MONO_DEFAULT);
+  const ghostly = agent.ghost ? { transparent: true, opacity: 0.38, depthWrite: false } : {};
   const offset = (agent.id.charCodeAt(agent.id.length - 1) % 7) * 0.9;
   const hop = hopPose(agent.hop);
   const speak = speakPose(agent.speaking, time);
@@ -129,7 +132,7 @@ export function Agent({ agent, time, selected, onSelect, shape, mood, bounce }: 
               <meshBasicMaterial color={theme.selected} />
             </mesh>
           )}
-          <group position={[0, hop.lift + speak.lift, 0]} scale={[squash, stretch, squash]}>
+          <group position={[0, hop.lift + speak.lift + (agent.ghost ? 0.25 : 0), 0]} scale={[squash, stretch, squash]}>
             <Idle seed={offset} busy={busy} amount={bounce} kind="figure">
               <mesh position={[0, 0.5, 0]}>
                 <capsuleGeometry args={[0.24, 0.42, 8, 24]} />
@@ -145,6 +148,7 @@ export function Agent({ agent, time, selected, onSelect, shape, mood, bounce }: 
                   attenuationDistance={0.5}
                   emissive={tint}
                   emissiveIntensity={0.08 + agent.speaking * 0.25}
+                  {...ghostly}
                 />
               </mesh>
               <mesh position={[0, 1.08, 0]}>
@@ -160,6 +164,7 @@ export function Agent({ agent, time, selected, onSelect, shape, mood, bounce }: 
                   attenuationDistance={0.6}
                   emissive={tint}
                   emissiveIntensity={0.06 + agent.speaking * 0.2}
+                  {...ghostly}
                 />
               </mesh>
             </Idle>
@@ -171,7 +176,7 @@ export function Agent({ agent, time, selected, onSelect, shape, mood, bounce }: 
           font={theme.font}
           fontSize={0.17}
           color={selected ? (shape === "node" ? "#FFFFFF" : theme.ink) : mood.label}
-          fillOpacity={selected ? 1 : 0.8}
+          fillOpacity={selected ? 1 : agent.ghost ? 0.45 : 0.8}
           anchorX="center"
           anchorY="bottom"
         >

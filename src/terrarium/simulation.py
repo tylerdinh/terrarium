@@ -181,15 +181,19 @@ class Simulation:
     def _loop(self, world: World, context: StepContext, start: int) -> None:
         """Runs steps from start to the end, snapshotting on schedule, then logs the end of the run."""
         log = context.log
+        completed = start
         for t in range(start, self.steps):
             log.t = t
             log.emit(StepStarted)
             world.game_master.step(world.entities, context)
             world.game_master.commit(world.entities, context)
             log.emit(StepEnded)
+            completed = t + 1
+            if world.game_master.finished:
+                break
             if self.snapshot_every and (t + 1) % self.snapshot_every == 0 and t + 1 < self.steps:
                 self._snapshot(world, context)
-        log.emit(RunEnded, steps_completed=self.steps)
+        log.emit(RunEnded, steps_completed=completed)
 
     def _snapshot(self, world: World, context: StepContext) -> None:
         """Writes the full state after the current step and logs where it is."""

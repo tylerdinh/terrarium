@@ -32,7 +32,7 @@ class HuggingFaceBackend:
         top_p: float = 1.0,
         thinking: bool = False,
         chat_template_kwargs: dict[str, Any] | None = None,
-        micro_batch: int = 16,
+        micro_batch: int = 8,
     ):
         """Loads a local chat model and answers requests in batches.
 
@@ -70,11 +70,18 @@ class HuggingFaceBackend:
         """Splits items into micro-batches."""
         return [items[start:start + self.micro_batch] for start in range(0, len(items), self.micro_batch)]
 
-    def _forward(self, sequences: list[list[int]]) -> tuple[torch.Tensor, torch.Tensor]:
-        """Runs left-padded token sequences through the model.
+    def _forward(self, sequences: list[list[int]], keep: int) -> tuple[torch.Tensor, torch.Tensor]:
+        """Runs left-padded token sequences through the model, keeping logits only for the last positions.
+
+        Computing logits for every position of a long prompt over the whole vocabulary
+        takes far more memory than the model itself, so only the last `keep` are computed.
+
+        Args:
+            sequences: Token ids, one list per sequence.
+            keep: How many final positions to return logits for.
 
         Returns:
-            The logits and the attention mask.
+            The logits for the last `keep` positions and the attention mask.
         """
         width = max(len(sequence) for sequence in sequences)
         pad = self.tokenizer.pad_token_id
@@ -82,7 +89,7 @@ class HuggingFaceBackend:
         mask = torch.tensor([[0] * (width - len(s)) + [1] * len(s) for s in sequences], device=self.device)
         positions = (mask.cumsum(-1) - 1).clamp(min=0)
         with torch.no_grad():
-            output = self.model(input_ids=ids, attention_mask=mask, position_ids=positions)
+            output = self.model(input_ids=ids, attention_mask=mask, position_ids=positions, logits_to_keep=keep)
         return output.logits.float(), mask
 
     def generate(self, requests: list[Generate]) -> list[str]:
@@ -115,12 +122,12 @@ class HuggingFaceBackend:
                 pairs.append((index, prompt_ids, option_ids))
         scores: dict[int, list[float]] = {index: [] for index in range(len(requests))}
         for chunk in self._chunks(pairs):
-            logits, _ = self._forward([prompt + option for _, prompt, option in chunk])
+            keep = max(len(option) for _, _, option in chunk) + 1
+            logits, _ = self._forward([prompt + option for _, prompt, option in chunk], keep)
             log_probs = torch.log_softmax(logits, dim=-1)
-            width = logits.shape[1]
             for row, (index, _, option) in enumerate(chunk):
                 count = len(option)
-                positions = torch.arange(width - count - 1, width - 1, device=self.device)
+                positions = torch.arange(keep - count - 1, keep - 1, device=self.device)
                 tokens = torch.tensor(option, device=self.device)
                 scores[index].append(log_probs[row, positions, tokens].mean().item())
         return [max(range(len(values)), key=values.__getitem__) for values in scores.values()]
@@ -130,7 +137,7 @@ class HuggingFaceBackend:
         results: list[float] = []
         for chunk in self._chunks(requests):
             sequences = [self.tokenizer(self._prompt(r.messages), add_special_tokens=False)["input_ids"] for r in chunk]
-            logits, _ = self._forward(sequences)
+            logits, _ = self._forward(sequences, 1)
             for row, request in enumerate(chunk):
                 digits = [self.tokenizer.convert_tokens_to_ids(str(d)) for d in range(request.low, request.high + 1)]
                 probs = torch.softmax(logits[row, -1, digits], dim=-1)

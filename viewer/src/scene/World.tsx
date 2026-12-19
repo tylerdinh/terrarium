@@ -2,15 +2,17 @@ import { QuadraticBezierLine } from "@react-three/drei";
 import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { useMemo } from "react";
 import { BufferGeometry, Float32BufferAttribute } from "three";
-import type { SceneState, WorldInfo } from "../model";
+import { mixColor, type SceneState, type WorldInfo } from "../model";
 import { Agent } from "./Agent";
 import { Atmosphere } from "./Atmosphere";
 import { Bubble } from "./Bubble";
 import { Diorama } from "./Diorama";
 import { EventBubbles } from "./EventBubbles";
-import { day, night, theme } from "./theme";
+import { Arrows } from "./Arrows";
+import { blendMood, day, night, theme } from "./theme";
 
 const PRIVATE_LINK = "#B57250";
+const NIGHT_FLOOR = "#2B4566";
 
 interface WorldProps {
   scene: SceneState;
@@ -18,6 +20,7 @@ interface WorldProps {
   selectedId: string | null;
   onSelect: (id: string) => void;
   reducedMotion: boolean;
+  showArrows: boolean;
 }
 
 /**
@@ -25,13 +28,13 @@ interface WorldProps {
  * network worlds are a night sky of glass orbs with glowing cores. The scene holds no
  * animation state of its own, so the same input always draws the same frame.
  *
- * @param props The scene state, the world's shape, the selected agent, the click handler, and reduced motion.
+ * @param props The scene state, the world's shape, the selected agent, the click handler, reduced motion, and whether to draw suspicion arrows.
  * @returns The world's scene graph.
  */
-export function World({ scene, world, selectedId, onSelect, reducedMotion }: WorldProps) {
+export function World({ scene, world, selectedId, onSelect, reducedMotion, showArrows }: WorldProps) {
   const positions = new Map(scene.agents.map((agent) => [agent.id, agent.position]));
   const network = world.kind === "network";
-  const mood = network ? night : day;
+  const mood = network ? night : blendMood(day, night, scene.nightness);
   const lift = network ? 0.45 : 1.3;
   const edges = useMemo(() => {
     if (!network) return null;
@@ -61,7 +64,7 @@ export function World({ scene, world, selectedId, onSelect, reducedMotion }: Wor
       ) : (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
           <circleGeometry args={[world.extent, 96]} />
-          <meshPhysicalMaterial color={theme.tile} roughness={0.3} clearcoat={1} clearcoatRoughness={0.08} />
+          <meshPhysicalMaterial color={mixColor(theme.tile, NIGHT_FLOOR, scene.nightness)} roughness={0.3} clearcoat={1} clearcoatRoughness={0.08} />
         </mesh>
       )}
       {scene.links.map((link) => {
@@ -100,6 +103,7 @@ export function World({ scene, world, selectedId, onSelect, reducedMotion }: Wor
           bounce={reducedMotion ? 0 : 1}
         />
       ))}
+      {showArrows && <Arrows arrows={scene.arrows} positions={positions} lift={network ? 0 : 1.25} />}
       {!reducedMotion && <EventBubbles bubbles={scene.bubbles} positions={positions} lift={lift} />}
       {scene.bubbles.map((bubble) => {
         const position = positions.get(bubble.agentId);

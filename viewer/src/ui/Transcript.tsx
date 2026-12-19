@@ -7,6 +7,12 @@ interface TranscriptProps {
   children?: ReactNode;
 }
 
+const NOTICE_LABELS: Record<string, string> = {
+  broadcast: "Announcement",
+  announcement: "Announcement",
+  remove: "Removed",
+};
+
 /**
  * Capitalizes a phase name for display.
  *
@@ -39,7 +45,8 @@ export function Transcript({ index, scene, children }: TranscriptProps) {
     else groups.push({ phase: conversation.phase, scenes: [conversation] });
   });
   const active = conversations.find((conversation) => conversation.lines.some((line) => line.turn === slot));
-  const now = active?.phase ?? (phases.length > 0 && scene.talkPhase < 0 ? phases[0] : null);
+  const now = scene.nightness > 0.5 ? "night" : (active?.phase ?? (phases.length > 0 && scene.talkPhase < 0 ? phases[0] : null));
+  const result = index.result && scene.t === index.duration - 1 ? index.result : null;
   return (
     <aside className="panel transcript">
       {children}
@@ -52,21 +59,29 @@ export function Transcript({ index, scene, children }: TranscriptProps) {
       </header>
       {(scene.step?.notices ?? []).map((notice, i) => (
         <section key={`notice-${i}`} className="notice">
-          <h3>{notice.name === "broadcast" ? "Announcement" : notice.name === "remove" ? "Removed" : notice.name}</h3>
+          <h3>{NOTICE_LABELS[notice.name] ?? phaseLabel(notice.name)}</h3>
           <p>
             {notice.name === "remove" ? notice.targets.map((id) => names.get(id) ?? id).join(", ") || "No one" : notice.detail}
           </p>
         </section>
       ))}
+      {result && (
+        <section className="notice result">
+          <h3>Game over</h3>
+          <p>
+            {phaseLabel(result.winner)} wins. {result.reason}
+          </p>
+        </section>
+      )}
       {conversations.length === 0 && <p className="empty">Nothing happened this step.</p>}
       {groups.map((group, groupIndex) => (
         <div key={`${group.phase ?? "none"}-${groupIndex}`} className="phase-group">
           {group.phase && <h4 className="phase-title">{phaseLabel(group.phase)}</h4>}
           {group.scenes.map((conversation) => (
-            <section key={conversation.id} className={`conversation ${conversation.kind}`}>
+            <section key={conversation.id} className={`conversation ${conversation.kind} ${conversation.visibility}`}>
               <h3>
                 <span>{conversation.participants.map((id) => names.get(id) ?? id).join(" and ")}</span>
-                {conversation.kind === "whisper" && <span className="private">Private</span>}
+                {conversation.visibility === "private" && <span className="private">Private</span>}
               </h3>
               {conversation.attempt && <p className="attempt">Tries: {conversation.attempt}</p>}
               {conversation.lines.map((line) => {

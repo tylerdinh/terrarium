@@ -23,6 +23,7 @@ export interface SceneInfo {
   participants: string[];
   lines: LineInfo[];
   kind: string;
+  visibility: "public" | "private";
   phase: string | null;
   offset: number;
   attempt?: string;
@@ -48,8 +49,23 @@ export interface ViewValue {
 }
 
 export interface ViewHints {
+  name: string;
   colorBy: string | null;
   values: Record<string, ViewValue>;
+  modes: ViewHints[];
+  ghost: { variable: string; value: unknown } | null;
+  arrows: { probe: string; label: string } | null;
+}
+
+export interface ToldInfo {
+  t: number;
+  text: string;
+}
+
+export interface ArrowView {
+  from: string;
+  to: string;
+  strength: number;
 }
 
 export interface StateChangeInfo {
@@ -102,10 +118,17 @@ export interface RunIndex {
   probes: Map<string, ProbeInfo[]>;
   memories: Map<string, MemoryInfo[]>;
   removedAt: Map<string, number>;
+  told: Map<string, ToldInfo[]>;
+  answers: Map<string, Map<string, string>>[];
+  result: { winner: string; reason: string } | null;
+  seconds: number[];
 }
 
 export const TILE = 1.5;
 export const HOP_SETTLE = 1.8;
+const NIGHT_WINDOW = 0.22;
+const QUIET_STEP_SECONDS = 2.5;
+const SECONDS_PER_LINE = 2.2;
 export const MONO_DEFAULT = "#8FD3FF";
 const MOVE_WINDOW = 0.3;
 
@@ -119,6 +142,7 @@ export interface AgentView {
   hop: number;
   color: string | null;
   state: Record<string, unknown>;
+  ghost: boolean;
 }
 
 export interface BubbleView {
@@ -146,6 +170,8 @@ export interface SceneState {
   links: LinkView[];
   step: StepInfo | null;
   activeLines: LineInfo[];
+  nightness: number;
+  arrows: ArrowView[];
 }
 
 /**
@@ -167,6 +193,9 @@ export function buildIndex(log: ParsedLog): RunIndex {
   const probes = new Map<string, ProbeInfo[]>();
   const memories = new Map<string, MemoryInfo[]>();
   const removedAt = new Map<string, number>();
+  const told = new Map<string, ToldInfo[]>();
+  const answers: Map<string, Map<string, string>>[] = [];
+  let result: { winner: string; reason: string } | null = null;
   let phase: string | null = null;
   let last: "scene" | "line" | "action" | null = null;
   let batch = 0;
@@ -210,6 +239,7 @@ export function buildIndex(log: ParsedLog): RunIndex {
           participants: [event.actor],
           lines: [{ sceneId: `action-${event.seq}`, speaker: event.actor, text: event.outcome, turn: offset }],
           kind: "action",
+          visibility: "public",
           phase,
           offset,
           attempt: event.attempt,
@@ -220,6 +250,15 @@ export function buildIndex(log: ParsedLog): RunIndex {
       }
       case "intervention":
         stepAt(event.t).notices.push({ name: event.name, detail: event.detail, targets: event.targets });
+        break;
+      case "announced":
+        stepAt(event.t).notices.push({ name: "announcement", detail: event.text, targets: event.targets });
+        break;
+      case "told":
+        event.targets.forEach((target) => push(told, target, { t: event.t, text: event.text }));
+        break;
+      case "game_ended":
+        result = { winner: event.winner, reason: event.reason };
         break;
       case "entity_removed":
         if (event.actor) removedAt.set(event.actor, event.t);
@@ -238,6 +277,9 @@ export function buildIndex(log: ParsedLog): RunIndex {
       case "probe_answered":
         if (!event.actor) break;
         push(probes, event.actor, { t: event.t, probe: event.probe, answer: event.answer, value: event.value, partners: event.targets });
+        answers[event.t] ??= new Map();
+        if (!answers[event.t].has(event.probe)) answers[event.t].set(event.probe, new Map());
+        answers[event.t].get(event.probe)!.set(event.actor, String(event.answer));
         break;
       case "placed":
       case "moved":
@@ -266,6 +308,7 @@ export function buildIndex(log: ParsedLog): RunIndex {
           participants: event.targets,
           lines: [],
           kind: event.kind,
+          visibility: event.visibility,
           phase,
           offset: startBatch(step, "scene"),
         };
@@ -305,7 +348,7 @@ export function buildIndex(log: ParsedLog): RunIndex {
       after[step.t] = new Map(current);
     }
   });
-  return {
+  const index: RunIndex = {
     header: log.header,
     world,
     entities,
@@ -320,7 +363,13 @@ export function buildIndex(log: ParsedLog): RunIndex {
     probes,
     memories,
     removedAt,
+    told,
+    answers,
+    result,
+    seconds: [],
   };
+  index.seconds = steps.map((step) => stepSeconds(index, step.t));
+  return index;
 }
 
 /**
@@ -331,8 +380,29 @@ export function buildIndex(log: ParsedLog): RunIndex {
  * @returns Which state variable colors agents, and the label and color of each value.
  */
 export function viewHints(header: RunHeader): ViewHints {
-  const view = header.view as { color_by?: string; values?: Record<string, ViewValue> };
-  return { colorBy: view.color_by ?? null, values: view.values ?? {} };
+  interface RawMode {
+    name?: string;
+    color_by?: string;
+    values?: Record<string, ViewValue>;
+  }
+  const view = header.view as RawMode & {
+    modes?: RawMode[];
+    ghost?: { variable: string; value: unknown };
+    arrows?: { probe: string; label?: string };
+  };
+  const ghost = view.ghost ?? null;
+  const arrows = view.arrows ? { probe: view.arrows.probe, label: view.arrows.label ?? view.arrows.probe } : null;
+  const mode = (raw: RawMode, fallback: string): ViewHints => ({
+    name: raw.name ?? fallback,
+    colorBy: raw.color_by ?? null,
+    values: raw.values ?? {},
+    modes: [],
+    ghost,
+    arrows,
+  });
+  const base = mode(view, "Status");
+  base.modes = [base, ...(view.modes ?? []).map((raw, i) => mode(raw, `View ${i + 2}`))];
+  return base;
 }
 
 /**
@@ -479,9 +549,14 @@ export function sceneAt(index: RunIndex, time: number): SceneState {
   const t = Math.floor(clamped);
   const phase = clamped - t;
   const step = index.steps[t] ?? null;
-  const moveWindow = index.world.kind === "grid" ? MOVE_WINDOW : 0;
-  const walk = moveWindow > 0 ? easeInOut(phase / moveWindow) : 1;
-  const talkPhase = phase < moveWindow ? -1 : (phase - moveWindow) / (1 - moveWindow);
+  const seconds = index.seconds[t] ?? QUIET_STEP_SECONDS;
+  const moveWindow = index.world.kind === "grid" ? Math.min(MOVE_WINDOW, 1 / seconds) : 0;
+  const nightWindow = step?.phases.includes("night") ? Math.min(NIGHT_WINDOW, 2 / seconds) : 0;
+  const walkProgress = moveWindow > 0 ? (phase - nightWindow) / moveWindow : -1;
+  const walk = moveWindow > 0 ? easeInOut(walkProgress) : 1;
+  const ready = nightWindow + moveWindow;
+  const talkPhase = phase < ready ? -1 : (phase - ready) / (1 - ready);
+  const nightness = nightWindow > 0 ? smoothstep(0, 0.04, phase) * (1 - smoothstep(nightWindow - 0.06, nightWindow + 0.03, phase)) : 0;
   const before = index.before[t] ?? new Map<string, Vec3>();
   const after = index.after[t] ?? before;
   const homes = new Map<string, Vec3>(
@@ -496,8 +571,7 @@ export function sceneAt(index: RunIndex, time: number): SceneState {
       const from = before.get(entity.id);
       const to = after.get(entity.id);
       const moving = from && to && (from[0] !== to[0] || from[2] !== to[2]);
-      const progress = moveWindow > 0 ? phase / moveWindow : -1;
-      return [entity.id, moving && progress < HOP_SETTLE ? progress : -1];
+      return [entity.id, moving && walkProgress >= 0 && walkProgress < HOP_SETTLE ? walkProgress : -1];
     }),
   );
   const startState = stateBefore(index, t);
@@ -525,10 +599,10 @@ export function sceneAt(index: RunIndex, time: number): SceneState {
     const end = Math.max(scene.offset + scene.lines.length, scene.offset + 1) / turns;
     const together =
       talkPhase < 0 ? 0 : envelope * smoothstep(start - 0.04, start + 0.04, talkPhase) * (1 - smoothstep(end - 0.04, end + 0.04, talkPhase));
-    if (together > 0.01) members.forEach((member) => partnerCenter.set(member.id, { center, weight: together }));
-    for (let i = 0; i < members.length; i++) {
+    if (together > 0.01 && members.length <= 3) members.forEach((member) => partnerCenter.set(member.id, { center, weight: together }));
+    for (let i = 0; i < members.length && members.length <= 3; i++) {
       for (let j = i + 1; j < members.length; j++) {
-        links.push({ from: members[i].id, to: members[j].id, strength: together, private: scene.kind === "whisper" });
+        links.push({ from: members[i].id, to: members[j].id, strength: together, private: scene.visibility === "private" });
       }
     }
     if (talkPhase < 0) continue;
@@ -565,10 +639,22 @@ export function sceneAt(index: RunIndex, time: number): SceneState {
       hop: hops.get(entity.id) ?? -1,
       color: agentColor(index.view, startState.get(entity.id), endState.get(entity.id), recolor),
       state: (recolor < 0.5 ? startState.get(entity.id) : endState.get(entity.id)) ?? {},
+      ghost: isGhost(index.view, (recolor < 0.5 ? startState.get(entity.id) : endState.get(entity.id)) ?? {}),
     };
   });
 
-  return { time: clamped, t, phase, talkPhase, agents, bubbles, links, step, activeLines };
+  const arrows: ArrowView[] = [];
+  const suspects = index.view.arrows ? index.answers[t]?.get(index.view.arrows.probe) : undefined;
+  if (suspects && talkPhase >= 0) {
+    const ids = new Map(index.entities.map((entity) => [entity.name, entity.id]));
+    const strength = smoothstep(0.7, 0.82, talkPhase);
+    suspects.forEach((name, from) => {
+      const to = ids.get(name);
+      if (to && to !== from && strength > 0.01) arrows.push({ from, to, strength });
+    });
+  }
+
+  return { time: clamped, t, phase, talkPhase, agents, bubbles, links, step, activeLines, nightness, arrows };
 }
 
 /**
@@ -613,4 +699,31 @@ export function eventSteps(index: RunIndex): number[] {
  */
 export function readable(hex: string): string {
   return mixColor(hex, "#12314F", 0.45);
+}
+
+/**
+ * Returns whether an agent should be drawn as a ghost, such as a dead player.
+ *
+ * @param view The display hints.
+ * @param state The agent's state.
+ * @returns True when the agent's state matches the scenario's ghost rule.
+ */
+function isGhost(view: ViewHints, state: Record<string, unknown>): boolean {
+  return view.ghost !== null && state[view.ghost.variable] === view.ghost.value;
+}
+
+/**
+ * Returns how long a step lasts at 1x playback: long enough to read every line spoken in
+ * it, plus time for walking and for night, and never shorter than a quiet step.
+ *
+ * @param index The run index.
+ * @param t The step.
+ * @returns Seconds.
+ */
+export function stepSeconds(index: RunIndex, t: number): number {
+  const step = index.steps[t];
+  if (!step) return QUIET_STEP_SECONDS;
+  const night = step.phases.includes("night") ? 2 : 0;
+  const walk = index.world.kind === "grid" ? 1 : 0;
+  return Math.max(QUIET_STEP_SECONDS, step.turns * SECONDS_PER_LINE + night + walk);
 }

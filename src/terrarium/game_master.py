@@ -2,7 +2,7 @@ from terrarium.actions import FreeActions
 from terrarium.context import StepContext
 from terrarium.conversations import Conversations
 from terrarium.entity import Entity
-from terrarium.events import PhaseStarted
+from terrarium.events import GameEnded, PhaseStarted
 from terrarium.interventions import Intervention
 from terrarium.phases import Act, Measure, Meet, Move, Phase, StepRecord
 from terrarium.spaces.base import Space
@@ -67,6 +67,19 @@ class GameMaster:
         self.interventions = interventions or []
         self.pending: list[StateChange] = []
         self.phases = phases if phases is not None else self.default_phases()
+        self.finished = False
+
+    def end(self, winner: str, reason: str, context: StepContext) -> None:
+        """Ends the run after the current step, recording who won and why.
+
+        Args:
+            winner: The winning side, such as "good".
+            reason: Why the run ended, in a sentence.
+            context: The step context, for the log.
+        """
+        if not self.finished:
+            self.finished = True
+            context.log.emit(GameEnded, winner=winner, reason=reason)
 
     def default_phases(self) -> list[Phase]:
         """Returns the classic step: move, talk, act when there are actions, then measure."""
@@ -91,6 +104,8 @@ class GameMaster:
         """
         record = StepRecord(entities, self.acting.select(entities, context))
         for phase in self.phases:
+            if self.finished:
+                break
             if phase.announce:
                 context.log.emit(PhaseStarted, name=phase.name)
             phase.run(self, record, context)
@@ -109,6 +124,7 @@ class GameMaster:
         if self.pending:
             raise RuntimeError("snapshots can only be taken between steps")
         return {
+            "finished": self.finished,
             "space": self.space.get_state(),
             "resolver": self.actions.resolver.get_state() if self.actions else {},
             "phases": [phase.get_state() for phase in self.phases],
@@ -117,6 +133,7 @@ class GameMaster:
     def set_state(self, state: dict) -> None:
         """Restores the Game Master from a snapshot."""
         self.space.set_state(state["space"])
+        self.finished = state.get("finished", False)
         if self.actions is not None:
             self.actions.resolver.set_state(state.get("resolver", {}))
         for phase, phase_state in zip(self.phases, state.get("phases", [])):

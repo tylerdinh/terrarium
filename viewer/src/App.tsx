@@ -4,6 +4,8 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveLog, type LiveStatus } from "./log/live";
 import { fetchLog, LogError, parseLog, type ParsedLog } from "./log/load";
 import { buildIndex, eventSteps, sceneAt, type RunIndex } from "./model";
+
+const CLEAN = new URLSearchParams(window.location.search).has("clean");
 import { CameraOffset } from "./scene/CameraOffset";
 import { CameraRig } from "./scene/CameraRig";
 import { World } from "./scene/World";
@@ -140,6 +142,20 @@ interface RunProps {
 
 const PANEL_SHIFT = (360 + 12) / 2;
 
+/**
+ * Returns where the camera starts for a world: close around a table, further back over
+ * a grid, and level with a network.
+ *
+ * @param index The run index.
+ * @returns The camera position.
+ */
+function cameraStart(index: RunIndex): [number, number, number] {
+  const radius = index.world.extent;
+  if (index.world.kind === "network") return [0, radius * 0.5, radius * 2.1];
+  if (index.world.kind === "grid") return [0, radius * 2.3, radius * 2.75];
+  return [0, radius * 1.45, radius * 2];
+}
+
 const LIVE_LABELS: Record<LiveStatus, string> = {
   connecting: "Connecting",
   live: "Live",
@@ -156,14 +172,21 @@ const LIVE_LABELS: Record<LiveStatus, string> = {
  */
 function Run({ index, live }: RunProps) {
   const [following, setFollowing] = useState(live !== null);
-  const playback = usePlayback(index.duration, following);
+  const [modeIndex, setModeIndex] = useState(0);
+  const [showArrows, setShowArrows] = useState(!CLEAN);
+  const view = useMemo(
+    () => (index.view.modes[modeIndex] ? { ...index, view: { ...index.view.modes[modeIndex], modes: index.view.modes } } : index),
+    [index, modeIndex],
+  );
+  const secondsFor = useCallback((step: number) => index.seconds[step] ?? 2.5, [index]);
+  const playback = usePlayback(index.duration, following, secondsFor, CLEAN);
   const { setPlaying: setPlayingLive, setTime: setTimeLive } = playback;
   useEffect(() => {
     if (!following) return;
     setPlayingLive(true);
     if (playback.time < index.duration - 2) setTimeLive(Math.max(index.duration - 1, 0));
   }, [following, index.duration, playback.time, setPlayingLive, setTimeLive]);
-  const scene = useMemo(() => sceneAt(index, playback.time), [index, playback.time]);
+  const scene = useMemo(() => sceneAt(view, playback.time), [view, playback.time]);
   const [followId, setFollowId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("agent"));
   const followed = scene.agents.find((agent) => agent.id === followId) ?? null;
   const radius = index.world.extent;
@@ -190,14 +213,14 @@ function Run({ index, live }: RunProps) {
   }, [playback.time, setTime, toggle]);
 
   return (
-    <>
+    <div className={`run${scene.nightness > 0.5 ? " night" : ""}${CLEAN ? " clean" : ""}`}>
       <div className="stage">
         <Canvas
-          camera={{ position: index.world.kind === "network" ? [0, radius * 0.5, radius * 2.1] : [0, radius * 2.3, radius * 2.75], fov: 38 }}
+          camera={{ position: cameraStart(index), fov: 38 }}
           dpr={[1, 2]}
         >
           <Suspense fallback={null}>
-            <World scene={scene} world={index.world} selectedId={followId} onSelect={setFollowId} reducedMotion={reducedMotion} />
+            <World scene={scene} world={index.world} selectedId={followId} onSelect={setFollowId} reducedMotion={reducedMotion} showArrows={showArrows} />
           </Suspense>
           <OrbitControls
             makeDefault
@@ -207,7 +230,7 @@ function Run({ index, live }: RunProps) {
             maxDistance={radius * 5}
           />
           <CameraRig follow={followed?.position ?? null} />
-          <CameraOffset pixels={PANEL_SHIFT} />
+          <CameraOffset pixels={CLEAN ? 0 : PANEL_SHIFT} />
         </Canvas>
         <div className="run-info">
           <h1>{index.header.scenario}</h1>
@@ -221,7 +244,14 @@ function Run({ index, live }: RunProps) {
               </span>
             )}
           </p>
-          <Legend index={index} scene={scene} />
+          <Legend
+            index={view}
+            scene={scene}
+            mode={modeIndex}
+            onMode={setModeIndex}
+            showArrows={showArrows}
+            onArrows={setShowArrows}
+          />
         </div>
         {live && (
           <div className="live-bar">
@@ -242,10 +272,10 @@ function Run({ index, live }: RunProps) {
           </div>
         )}
       </div>
-      <Transcript index={index} scene={scene}>
-        {followed && <Inspector index={index} agent={followed} time={playback.time} onClose={() => setFollowId(null)} />}
+      <Transcript index={view} scene={scene}>
+        {followed && <Inspector index={view} agent={followed} time={playback.time} onClose={() => setFollowId(null)} />}
       </Transcript>
       <Timeline playback={playback} duration={index.duration} marks={marks} onScrub={() => setFollowing(false)} />
-    </>
+    </div>
   );
 }

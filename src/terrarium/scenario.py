@@ -26,6 +26,10 @@ class Scenario:
     params_type: type[Params] = Params
     view: dict = {}
 
+    def report(self, records: list) -> list[tuple[str, str]] | None:
+        """Summarizes a finished run of this scenario from its log, or returns None when the scenario has no report."""
+        return None
+
     def build(self, params: Params, streams: Streams) -> World:
         """Creates the scenario's entities and Game Master.
 

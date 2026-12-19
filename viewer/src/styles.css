@@ -75,10 +75,13 @@ button {
   background: linear-gradient(var(--sky-top), var(--sky) 60%);
 }
 
-.app.night {
+.night {
   --glass: rgb(255 255 255 / 0.82);
   --glass-strong: rgb(255 255 255 / 0.9);
   --row: rgb(255 255 255 / 0.85);
+}
+
+.app.night {
   background: linear-gradient(#245b8e, #0e2a47);
 }
 
@@ -739,6 +742,67 @@ code {
   color: var(--sand);
 }
 
-.conversation.whisper {
+.conversation.private {
   background: rgb(255 246 229 / 0.35);
+}
+
+.legend-block {
+  pointer-events: auto;
+}
+
+.legend-controls {
+  display: inline-flex;
+  gap: 2px;
+  margin-top: 12px;
+  padding: 2px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 9px;
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.segment {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 160ms ease-out, color 160ms ease-out, transform 380ms var(--spring);
+}
+
+.segment:hover {
+  color: var(--ink);
+}
+
+.segment:active {
+  transform: scale(0.94);
+}
+
+.segment.active {
+  background: #ffffff;
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(18 49 79 / 0.12);
+}
+
+.notice.result {
+  background: rgb(134 202 245 / 0.25);
+}
+
+.notice.result h3 {
+  color: var(--aqua-deep);
+}
+
+.run {
+  display: contents;
+}
+
+.clean .run-info,
+.clean .panel,
+.clean .timeline,
+.clean .follow,
+.clean .live-bar {
+  display: none;
 }

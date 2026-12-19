@@ -54,6 +54,52 @@
       "title": "ActionResolved",
       "type": "object"
     },
+    "Announced": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "announced",
+          "default": "announced",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "text"
+      ],
+      "title": "Announced",
+      "type": "object"
+    },
     "Encounter": {
       "additionalProperties": false,
       "properties": {
@@ -217,6 +263,56 @@
         "state"
       ],
       "title": "EntitySpec",
+      "type": "object"
+    },
+    "GameEnded": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "game_ended",
+          "default": "game_ended",
+          "type": "string"
+        },
+        "winner": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "winner",
+        "reason"
+      ],
+      "title": "GameEnded",
       "type": "object"
     },
     "InterventionApplied": {
@@ -698,7 +794,7 @@
           "type": "string"
         },
         "schema_version": {
-          "default": "0.1.0",
+          "default": "0.2.0",
           "type": "string"
         },
         "run_id": {
@@ -842,6 +938,14 @@
         },
         "kind": {
           "type": "string"
+        },
+        "visibility": {
+          "default": "public",
+          "enum": [
+            "public",
+            "private"
+          ],
+          "type": "string"
         }
       },
       "required": [
@@ -851,7 +955,8 @@
         "targets",
         "type",
         "scene_id",
-        "kind"
+        "kind",
+        "visibility"
       ],
       "title": "SceneStarted",
       "type": "object"
@@ -1040,6 +1145,56 @@
       "title": "StepStarted",
       "type": "object"
     },
+    "Told": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "told",
+          "default": "told",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "text",
+        "source"
+      ],
+      "title": "Told",
+      "type": "object"
+    },
     "Utterance": {
       "additionalProperties": false,
       "properties": {
@@ -1122,9 +1277,11 @@
   "discriminator": {
     "mapping": {
       "action_resolved": "#/$defs/ActionResolved",
+      "announced": "#/$defs/Announced",
       "encounter": "#/$defs/Encounter",
       "entity_removed": "#/$defs/EntityRemoved",
       "entity_spawned": "#/$defs/EntitySpawned",
+      "game_ended": "#/$defs/GameEnded",
       "intervention": "#/$defs/InterventionApplied",
       "memory_written": "#/$defs/MemoryWritten",
       "model_call": "#/$defs/ModelCall",
@@ -1140,6 +1297,7 @@
       "state_changed": "#/$defs/StateChanged",
       "step_ended": "#/$defs/StepEnded",
       "step_started": "#/$defs/StepStarted",
+      "told": "#/$defs/Told",
       "utterance": "#/$defs/Utterance"
     },
     "propertyName": "type"
@@ -1197,6 +1355,15 @@
       "$ref": "#/$defs/EntityRemoved"
     },
     {
+      "$ref": "#/$defs/Told"
+    },
+    {
+      "$ref": "#/$defs/Announced"
+    },
+    {
+      "$ref": "#/$defs/GameEnded"
+    },
+    {
       "$ref": "#/$defs/SnapshotTaken"
     },
     {
@@ -1207,5 +1374,5 @@
     }
   ],
   "title": "TerrariumLogRecord",
-  "$id": "https://terrarium.dev/schema/0.1.0/log-record.json"
+  "$id": "https://terrarium.dev/schema/0.2.0/log-record.json"
 }

@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from typing import Literal
 
 from terrarium.context import StepContext
 from terrarium.entity import ActionSpec, Entity
@@ -39,6 +40,7 @@ class Conversations:
         max_tokens: int = 200,
         kind: str = "conversation",
         memory: str = "I talked with {others}.",
+        visibility: Literal["public", "private"] = "public",
     ):
         """Creates the protocol that runs conversation scenes among the groups that meet.
 
@@ -48,12 +50,15 @@ class Conversations:
             max_tokens: Longest reply per turn.
             kind: The scene kind recorded in the log, such as "conversation" or "whisper".
             memory: How participants remember the scene; {others} becomes the other names.
+            visibility: Whether the scene is public, so others may learn of it, or private to
+                its participants. Scenes are public unless marked private.
         """
         self.turns_per_participant = turns_per_participant
         self.call_to_action = call_to_action
         self.max_tokens = max_tokens
         self.kind = kind
         self.memory = memory
+        self.visibility = visibility
 
     def run(self, groups: list[list[Entity]], context: StepContext) -> list[Scene]:
         """Runs one scene per group, advancing all scenes turn by turn so their model calls batch.
@@ -70,7 +75,13 @@ class Conversations:
         """
         scenes = [Scene(context.next_scene_id(), group) for group in groups]
         for scene in scenes:
-            context.log.emit(SceneStarted, scene_id=scene.id, kind=self.kind, targets=[e.id for e in scene.participants])
+            context.log.emit(
+                SceneStarted,
+                scene_id=scene.id,
+                kind=self.kind,
+                visibility=self.visibility,
+                targets=[e.id for e in scene.participants],
+            )
         longest = max((len(scene.participants) for scene in scenes), default=0)
         for turn in range(self.turns_per_participant):
             for position in range(longest):

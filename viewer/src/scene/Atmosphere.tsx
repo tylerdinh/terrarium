@@ -40,8 +40,8 @@ export function Atmosphere({ mood, extent, floor }: AtmosphereProps) {
     () =>
       new ShaderMaterial({
         uniforms: {
-          top: { value: new Color(mood.skyTop) },
-          bottom: { value: new Color(mood.skyBottom) },
+          top: { value: new Color() },
+          bottom: { value: new Color() },
         },
         vertexShader: VERTEX,
         fragmentShader: FRAGMENT,
@@ -49,8 +49,10 @@ export function Atmosphere({ mood, extent, floor }: AtmosphereProps) {
         depthWrite: false,
         fog: false,
       }),
-    [mood, extent],
+    [],
   );
+  sky.uniforms.top.value.set(mood.skyTop);
+  sky.uniforms.bottom.value.set(mood.skyBottom);
   return (
     <>
       <color attach="background" args={[mood.skyBottom]} />

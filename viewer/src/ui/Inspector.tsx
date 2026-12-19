@@ -42,6 +42,7 @@ export function Inspector({ index, agent, time, onClose }: InspectorProps) {
   const names = new Map(index.entities.map((candidate) => [candidate.id, candidate.name]));
   const history = (index.changes.get(agent.id) ?? []).filter((change) => change.t + 0.95 <= time);
   const probes = (index.probes.get(agent.id) ?? []).filter((probe) => probe.t <= Math.floor(time));
+  const told = (index.told.get(agent.id) ?? []).filter((item) => item.t <= Math.floor(time));
   const memories = (index.memories.get(agent.id) ?? []).filter((memory) => memory.t + 0.95 <= time).reverse();
   const [highlight, setHighlight] = useState<number | null>(null);
   const reveal = (id: number) => {
@@ -76,6 +77,16 @@ export function Inspector({ index, agent, time, onClose }: InspectorProps) {
               <p key={i}>
                 <span className="muted">Step {change.t + 1}</span> became{" "}
                 <span style={{ color: tone(colorOf(index.view, change.value)) }}>{label(index, change.value)}</span>
+              </p>
+            ))}
+          </div>
+        )}
+        {told.length > 0 && (
+          <div className="history">
+            <h3>Told privately</h3>
+            {told.map((item, i) => (
+              <p key={i}>
+                <span className="muted">Step {item.t + 1}</span> {item.text}
               </p>
             ))}
           </div>

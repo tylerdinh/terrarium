@@ -3,7 +3,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema
 
-SCHEMA_VERSION = "0.1.0"
+SCHEMA_VERSION = "0.2.0"
 
 
 class Record(BaseModel):
@@ -83,6 +83,7 @@ class SceneStarted(Event):
     type: Literal["scene_started"] = "scene_started"
     scene_id: str
     kind: str
+    visibility: Literal["public", "private"] = "public"
 
 
 class Utterance(Event):
@@ -141,6 +142,23 @@ class EntityRemoved(Event):
     reason: str
 
 
+class Told(Event):
+    type: Literal["told"] = "told"
+    text: str
+    source: str
+
+
+class Announced(Event):
+    type: Literal["announced"] = "announced"
+    text: str
+
+
+class GameEnded(Event):
+    type: Literal["game_ended"] = "game_ended"
+    winner: str
+    reason: str
+
+
 class SnapshotTaken(Event):
     type: Literal["snapshot"] = "snapshot"
     file: str
@@ -164,11 +182,11 @@ class RunEnded(Event):
 
 
 AnyEvent = Annotated[
-    StepStarted | StepEnded | EntitySpawned | Placed | Moved | Encounter | PhaseStarted | SceneStarted | Utterance | SceneEnded | ProbeAnswered | StateChanged | MemoryWritten | ActionResolved | InterventionApplied | EntityRemoved | SnapshotTaken | ModelCall | RunEnded,
+    StepStarted | StepEnded | EntitySpawned | Placed | Moved | Encounter | PhaseStarted | SceneStarted | Utterance | SceneEnded | ProbeAnswered | StateChanged | MemoryWritten | ActionResolved | InterventionApplied | EntityRemoved | Told | Announced | GameEnded | SnapshotTaken | ModelCall | RunEnded,
     Field(discriminator="type"),
 ]
 LogRecord = Annotated[
-    RunHeader | StepStarted | StepEnded | EntitySpawned | Placed | Moved | Encounter | PhaseStarted | SceneStarted | Utterance | SceneEnded | ProbeAnswered | StateChanged | MemoryWritten | ActionResolved | InterventionApplied | EntityRemoved | SnapshotTaken | ModelCall | RunEnded,
+    RunHeader | StepStarted | StepEnded | EntitySpawned | Placed | Moved | Encounter | PhaseStarted | SceneStarted | Utterance | SceneEnded | ProbeAnswered | StateChanged | MemoryWritten | ActionResolved | InterventionApplied | EntityRemoved | Told | Announced | GameEnded | SnapshotTaken | ModelCall | RunEnded,
     Field(discriminator="type"),
 ]
 LOG_RECORD = TypeAdapter(LogRecord)

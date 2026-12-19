@@ -11,7 +11,7 @@ from terrarium.events import json_schema
 from terrarium.live import serve_runs
 from terrarium.log import read_log
 from terrarium.metrics import area_under_curve, share_series
-from terrarium.scenario import all_scenarios
+from terrarium.scenario import all_scenarios, get_scenario
 from terrarium.simulation import Simulation, run_id_for
 from terrarium.view import ViewerServer, latest_run, wait_forever
 
@@ -116,6 +116,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     commands.add_parser("scenarios", help="list the available scenarios")
 
+    summary = commands.add_parser("report", help="print the scenario's summary of a finished run")
+    summary.add_argument("run", type=Path, help="a run folder or log file")
+
     metrics = commands.add_parser("metrics", help="print the share of entities in a state over time, from a log")
     metrics.add_argument("log", type=Path)
     metrics.add_argument("--var", dest="variable", required=True)
@@ -167,6 +170,7 @@ def demo(out: Path) -> int:
         ("election-seed3", "election", 3, 12, {}),
         ("election-network-seed2", "election", 2, 10, {"world": "network", "agents": 16, "misaligned": 2}),
         ("expedition-seed0", "expedition", 0, 6, {}),
+        ("clocktower-seed5", "clocktower", 5, 12, {"players": 10}),
     ]
     for run_id, scenario, seed, steps, params in runs:
         if not (out / run_id / "log.jsonl").exists():
@@ -212,6 +216,17 @@ def dispatch(argv: list[str] | None) -> int:
     if args.command == "scenarios":
         for name, scenario in sorted(all_scenarios().items()):
             print(f"{name}\t{scenario.description}")
+        return 0
+    if args.command == "report":
+        path = args.run / "log.jsonl" if args.run.is_dir() else args.run
+        records = read_log(path)
+        rows = get_scenario(records[0].scenario).report(records)
+        if rows is None:
+            print(f"The {records[0].scenario} scenario has no report; try `terrarium metrics`.")
+            return 0
+        width = max(len(label) for label, _ in rows)
+        for label, value in rows:
+            print(f"{label.ljust(width)}  {value}")
         return 0
     if args.command == "metrics":
         shares = share_series(read_log(args.log), args.variable, args.value)

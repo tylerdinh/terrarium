@@ -161,6 +161,7 @@ class Whisper(Phase):
             turns_per_participant=turns_per_participant,
             kind="whisper",
             memory="I whispered privately with {others}.",
+            visibility="private",
         )
 
     def run(self, gm: GameMaster, step: StepRecord, context: StepContext) -> None:

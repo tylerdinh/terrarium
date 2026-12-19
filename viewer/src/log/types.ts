@@ -16,6 +16,9 @@ export type TerrariumLogRecord =
   | ActionResolved
   | InterventionApplied
   | EntityRemoved
+  | Told
+  | Announced
+  | GameEnded
   | SnapshotTaken
   | ModelCall
   | RunEnded;
@@ -120,6 +123,7 @@ export interface SceneStarted {
   type: "scene_started";
   scene_id: string;
   kind: string;
+  visibility: "public" | "private";
 }
 export interface Utterance {
   seq: number;
@@ -199,6 +203,32 @@ export interface EntityRemoved {
   actor: string | null;
   targets: string[];
   type: "entity_removed";
+  reason: string;
+}
+export interface Told {
+  seq: number;
+  t: number;
+  actor: string | null;
+  targets: string[];
+  type: "told";
+  text: string;
+  source: string;
+}
+export interface Announced {
+  seq: number;
+  t: number;
+  actor: string | null;
+  targets: string[];
+  type: "announced";
+  text: string;
+}
+export interface GameEnded {
+  seq: number;
+  t: number;
+  actor: string | null;
+  targets: string[];
+  type: "game_ended";
+  winner: string;
   reason: string;
 }
 export interface SnapshotTaken {

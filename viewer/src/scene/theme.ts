@@ -56,3 +56,34 @@ export const theme = {
   shadow: "#2A5C8A",
   font: fontUrl,
 };
+
+/**
+ * Blends two moods, for dusk and dawn transitions.
+ *
+ * @param a The first mood.
+ * @param b The second mood.
+ * @param k How much of the second mood, from 0 to 1.
+ * @returns The blended mood.
+ */
+export function blendMood(a: Mood, b: Mood, k: number): Mood {
+  if (k <= 0) return a;
+  if (k >= 1) return b;
+  const color = (x: string, y: string) => {
+    const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+    return "#" + [0, 1, 2].map((i) => Math.round(channel(x, i) + (channel(y, i) - channel(x, i)) * k).toString(16).padStart(2, "0")).join("");
+  };
+  const number = (x: number, y: number) => x + (y - x) * k;
+  return {
+    skyTop: color(a.skyTop, b.skyTop),
+    skyBottom: color(a.skyBottom, b.skyBottom),
+    fog: color(a.fog, b.fog),
+    hemisphereSky: color(a.hemisphereSky, b.hemisphereSky),
+    hemisphereGround: color(a.hemisphereGround, b.hemisphereGround),
+    hemisphereIntensity: number(a.hemisphereIntensity, b.hemisphereIntensity),
+    sun: color(a.sun, b.sun),
+    sunIntensity: number(a.sunIntensity, b.sunIntensity),
+    edge: k < 0.5 ? a.edge : b.edge,
+    link: k < 0.5 ? a.link : b.link,
+    label: k < 0.5 ? a.label : b.label,
+  };
+}

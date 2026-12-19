@@ -38,9 +38,10 @@ class Probe:
         name: str,
         question: str,
         kind: Literal["yes_no", "choice", "number", "free"] = "yes_no",
-        options: list[str] | None = None,
+        options: list[str] | Callable[[Entity, list[Entity]], list[str]] | None = None,
         values: Mapping[Any, Any] | Callable[[Any], Any] | None = None,
         after: Literal["conversation", "step"] = "conversation",
+        eligible: Callable[[Entity], bool] | None = None,
     ):
         """Creates a structured question that measures what an entity thinks.
 
@@ -48,11 +49,13 @@ class Probe:
             name: Identifier used in the log and by update rules.
             question: The question asked.
             kind: How the entity answers.
-            options: The options for a choice question.
+            options: The options for a choice question, or a function of the entity asked
+                and everyone taking part, for options that change during the run.
             values: Maps an answer to the measured value, as a mapping or a function; the
                 answer itself is the value when omitted.
             after: Ask after each conversation an entity took part in, or of every
                 active entity once per step.
+            eligible: Decides who is asked; every active entity by default.
         """
         self.name = name
         self.question = question
@@ -60,14 +63,16 @@ class Probe:
         self.options = options or []
         self.values = values
         self.after = after
+        self.eligible = eligible or (lambda entity: entity.active)
 
-    def spec(self, scene: Scene | None) -> ActionSpec:
+    def spec(self, scene: Scene | None, entity: Entity | None = None, entities: list[Entity] | None = None) -> ActionSpec:
         """Builds the decision that asks the question, showing the conversation when there is one."""
         situation = f"You just had this conversation:\n{scene.transcript()}" if scene else ""
+        options = self.options(entity, entities or []) if callable(self.options) else self.options
         return ActionSpec(
             self.question,
             kind=self.kind,
-            options=self.options,
+            options=options,
             situation=situation,
             purpose=f"probe:{self.name}",
             max_tokens=40,
@@ -94,10 +99,12 @@ class Probe:
         """
         targets: list[tuple[Entity, Scene | None]]
         if self.after == "conversation":
-            targets = [(entity, scene) for scene in scenes for entity in scene.participants]
+            targets = [(entity, scene) for scene in scenes for entity in scene.participants if self.eligible(entity)]
         else:
-            targets = [(entity, None) for entity in entities if entity.active]
-        answers = context.scheduler.run({entity.id: entity.act(self.spec(scene)) for entity, scene in targets})
+            targets = [(entity, None) for entity in entities if self.eligible(entity)]
+        answers = context.scheduler.run(
+            {entity.id: entity.act(self.spec(scene, entity, entities)) for entity, scene in targets}
+        )
         results = []
         for entity, scene in targets:
             answer = answers[entity.id]
@@ -165,3 +172,8 @@ def commit_changes(changes: list[StateChange], context: StepContext) -> None:
             new=change.new,
             cause=change.cause,
         )
+
+
+def change(entity: Entity, variable: str, value: Any, cause: str, context: StepContext) -> None:
+    """Changes one state variable right away and logs it; for code-first rules that act immediately."""
+    commit_changes([StateChange(entity, variable, value, cause)], context)

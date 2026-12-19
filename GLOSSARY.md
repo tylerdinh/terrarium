@@ -28,6 +28,14 @@
 
 **Whisper.** A private conversation between two entities who chose each other in a whisper phase. Only the participants remember it; whether others learn who whispered is a flag.
 
+**Visibility.** Whether a scene is public or private. Scenes are public unless marked private; whispers are private.
+
+**Secrets.** An entity's private knowledge: what it believes (which can differ from the truth, like a Drunk who thinks it is the Empath) and everything it has been told privately.
+
+**Told.** Private information given to one entity, logged with its audience. **Announcement** is the public counterpart, heard by everyone listed.
+
+**Report.** A scenario's summary of a finished run, computed from the log alone (`terrarium report`).
+
 **Space.** Where entities are and who can meet whom: a grid, a social network, a well-mixed population, or a text-only world.
 
 **Encounter.** A group of entities the space brings together in a step.
