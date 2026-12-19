@@ -34,7 +34,7 @@ class Message:
     text: str
 
     def render(self, reader: str, clock: Clock | None = None) -> str:
-        """Writes the message as one line for a reader, such as `[Tue 14:00] #general, Ada: Done.`.
+        """Writes the message as one line for a reader, such as `[Tue 14:00] #general, Alpha: Done.`.
 
         Args:
             reader: The id of the entity reading it, so its own messages read as "You".

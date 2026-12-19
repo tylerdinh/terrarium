@@ -5,9 +5,9 @@ from terrarium.rng import Streams
 from terrarium.scenario import Params
 
 NAMES = [
-    "Ada", "Bruno", "Chloe", "Dev", "Esme", "Farid", "Greta", "Hugo",
-    "Ines", "Jonah", "Kira", "Leo", "Mina", "Nico", "Opal", "Pavel",
-    "Quinn", "Rosa", "Sami", "Tess", "Umar", "Vera", "Wren", "Yusuf",
+    "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India",
+    "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo",
+    "Sierra", "Tango", "Uniform", "Victor", "Whiskey", "X-ray", "Yankee", "Zulu",
 ]
 
 

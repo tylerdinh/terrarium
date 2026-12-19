@@ -47,7 +47,7 @@ def copied_line(text: str, earlier: list[str], threshold: float = 0.5) -> str | 
 
     A reply copies a line when at least `threshold` of its three-word runs also appear in
     that line. Replies shorter than five words are never counted as copies, so short
-    agreements like "I agree with Ada." pass.
+    agreements like "I agree with Alpha." pass.
 
     Args:
         text: The reply.

@@ -70,7 +70,7 @@ from terrarium.phases import Measure, Meet, Move, Rules, Whisper
 def storyteller(gm, step, context):
     """Resolves night actions in code and tells each player what they learned."""
     for entity in step.taking_part:
-        entity.observe("You learned that one of Ada and Bruno is the Imp.")
+        entity.observe("You learned that one of Alpha and Bravo is the Imp.")
 
 
 GameMaster(
