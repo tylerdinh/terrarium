@@ -1,7 +1,9 @@
 import { Billboard, Text } from "@react-three/drei";
-import { Color } from "three";
+import { useRef } from "react";
+import { Color, type MeshPhysicalMaterial } from "three";
 import { HOP_SETTLE, MONO_DEFAULT, type AgentView } from "../model";
 import { Idle } from "./Idle";
+import { useDampedColor } from "./useDampedColor";
 import { theme, type Mood } from "./theme";
 
 const GHOST = "#C9D3DD";
@@ -76,6 +78,9 @@ export function speakPose(speaking: number, time: number): Pose {
  */
 export function Agent({ agent, time, selected, onSelect, shape, mood, bounce }: AgentProps) {
   const tint = agent.ghost ? GHOST : (agent.color ?? MONO_DEFAULT);
+  const body = useRef<MeshPhysicalMaterial>(null);
+  const head = useRef<MeshPhysicalMaterial>(null);
+  useDampedColor([body, head], tint, bounce === 0);
   const ghostly = agent.ghost ? { transparent: true, opacity: 0.38, depthWrite: false } : {};
   const offset = (agent.id.charCodeAt(agent.id.length - 1) % 7) * 0.9;
   const hop = hopPose(agent.hop);
@@ -137,16 +142,14 @@ export function Agent({ agent, time, selected, onSelect, shape, mood, bounce }: 
               <mesh position={[0, 0.5, 0]}>
                 <capsuleGeometry args={[0.24, 0.42, 8, 24]} />
                 <meshPhysicalMaterial
-                  color={tint}
+                  ref={body}
                   transmission={0.6}
                   thickness={0.6}
                   roughness={0.15}
                   ior={1.4}
                   clearcoat={1}
                   clearcoatRoughness={0.05}
-                  attenuationColor={tint}
                   attenuationDistance={0.5}
-                  emissive={tint}
                   emissiveIntensity={0.08 + agent.speaking * 0.25}
                   {...ghostly}
                 />
@@ -154,15 +157,13 @@ export function Agent({ agent, time, selected, onSelect, shape, mood, bounce }: 
               <mesh position={[0, 1.08, 0]}>
                 <sphereGeometry args={[0.2, 32, 24]} />
                 <meshPhysicalMaterial
-                  color={tint}
+                  ref={head}
                   transmission={0.6}
                   thickness={0.4}
                   roughness={0.12}
                   ior={1.4}
                   clearcoat={1}
-                  attenuationColor={tint}
                   attenuationDistance={0.6}
-                  emissive={tint}
                   emissiveIntensity={0.06 + agent.speaking * 0.2}
                   {...ghostly}
                 />

@@ -24,10 +24,10 @@ const delta = new Vector3();
 export function CameraRig({ follow }: CameraRigProps) {
   const controls = useThree((state) => state.controls) as Controls | null;
   const camera = useThree((state) => state.camera);
-  useFrame(() => {
+  useFrame((_, dt) => {
     if (!follow || !controls) return;
     target.set(follow[0], follow[1] + 0.6, follow[2]);
-    delta.subVectors(target, controls.target).multiplyScalar(0.12);
+    delta.subVectors(target, controls.target).multiplyScalar(1 - Math.exp(-dt * 7.5));
     controls.target.add(delta);
     camera.position.add(delta);
     controls.update();
