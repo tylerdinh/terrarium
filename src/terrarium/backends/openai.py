@@ -157,6 +157,17 @@ class OpenAIBackend:
         self.retry_delay = retry_delay
         self._api_key = os.environ.get(api_key_env)
 
+    def describe(self) -> dict[str, Any]:
+        """Returns the model, server and request settings for the run log, without the API key."""
+        return {
+            "name": self.name,
+            "model": self.model,
+            "base_url": self.base_url,
+            "temperature": self.temperature,
+            "embedding_model": self.embedding_model,
+            "extra_body": self.extra_body,
+        }
+
     def _post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Posts JSON to the server and returns the decoded reply, retrying transient failures.
 

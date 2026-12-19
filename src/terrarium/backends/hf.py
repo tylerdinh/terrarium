@@ -62,6 +62,20 @@ class HuggingFaceBackend:
         self.model.eval()
         self.stop_ids = self._stop_ids()
 
+    def describe(self) -> dict[str, Any]:
+        """Returns the model, its exact revision when known, and the sampling settings for the run log."""
+        return {
+            "name": self.name,
+            "model": self.model_id,
+            "revision": getattr(self.model.config, "_commit_hash", None),
+            "device": self.device,
+            "dtype": str(self.model.dtype).removeprefix("torch."),
+            "temperature": self.temperature,
+            "top_p": self.top_p,
+            "chat_template_kwargs": self.template_kwargs,
+            "stop_tokens": self.tokenizer.convert_ids_to_tokens(self.stop_ids),
+        }
+
     def _stop_ids(self) -> list[int]:
         """Returns every token that ends a reply: the model's end-of-sequence tokens and its end-of-turn token.
 

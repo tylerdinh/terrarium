@@ -103,6 +103,10 @@ class FakeBackend:
         self.dimensions = dimensions
         self.delay = delay
 
+    def describe(self) -> dict[str, Any]:
+        """Returns the backend's name and embedding size for the run log."""
+        return {"name": self.name, "dimensions": self.dimensions}
+
     def _wait(self) -> None:
         """Sleeps for the configured delay."""
         if self.delay:

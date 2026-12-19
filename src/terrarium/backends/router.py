@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from typing import Any
 
-from terrarium.backends.base import Backend
+from terrarium.backends.base import Backend, describe_backend
 from terrarium.requests import Choose, Embed, Generate, Request, Score, Usage
 
 
@@ -44,6 +44,15 @@ class Router:
         self.default = default
         others = [name for name in self.backends if name != default]
         self.name = f"router({','.join([default, *others])})"
+
+    def describe(self) -> dict[str, Any]:
+        """Returns every routed backend's description, the rules in order, and the default, for the run log."""
+        return {
+            "name": self.name,
+            "default": self.default,
+            "rules": [{"owner": rule.owner, "purpose": rule.purpose, "backend": rule.backend} for rule in self.rules],
+            "backends": {name: describe_backend(backend) for name, backend in self.backends.items()},
+        }
 
     def route(self, request: Request) -> str:
         """Returns the name of the backend that answers a request."""

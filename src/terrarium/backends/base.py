@@ -1,4 +1,4 @@
-from typing import Protocol
+from typing import Any, Protocol
 
 from terrarium.requests import Choose, Embed, Generate, Score
 
@@ -36,3 +36,19 @@ class Backend(Protocol):
     def embed(self, requests: list[Embed]) -> list[list[float]]:
         """Embeds each request's text, in order; may set `request.usage` like generate."""
         ...
+
+
+def describe_backend(backend: Any) -> dict[str, Any]:
+    """Returns what a run log records about a backend: its name and the settings that shape its answers.
+
+    Backends describe themselves with a `describe()` method; one without it is recorded by
+    name only. Secrets such as API keys are never included.
+
+    Args:
+        backend: The backend.
+
+    Returns:
+        A JSON-ready description.
+    """
+    describe = getattr(backend, "describe", None)
+    return describe() if callable(describe) else {"name": backend.name}

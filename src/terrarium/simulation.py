@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from terrarium.backends.base import Backend
+from terrarium.backends.base import Backend, describe_backend
 from terrarium.context import StepContext
 from terrarium.events import (
     SCHEMA_VERSION,
@@ -75,7 +75,11 @@ class Simulation:
             seed=self.seed,
             steps=self.steps,
             backend=self.backend.name,
-            config={"params": self.params.model_dump(), "snapshot_every": self.snapshot_every},
+            config={
+                "params": self.params.model_dump(),
+                "snapshot_every": self.snapshot_every,
+                "backend": describe_backend(self.backend),
+            },
             world=world.game_master.space.describe(),
             view=self.scenario.view,
             parent=self.parent,

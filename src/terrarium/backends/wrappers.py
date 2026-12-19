@@ -3,7 +3,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from typing import Any
 
-from terrarium.backends.base import Backend
+from terrarium.backends.base import Backend, describe_backend
 from terrarium.requests import Choose, Embed, Generate, Score
 
 KINDS = ("generate", "choose", "score", "embed")
@@ -23,6 +23,10 @@ class Wrapper:
         """
         self.inner = inner
         self.name = inner.name
+
+    def describe(self) -> dict[str, Any]:
+        """Returns the wrapped backend's description."""
+        return describe_backend(self.inner)
 
     def call(self, kind: str, requests: list[Any], method: Callable[[list[Any]], list[Any]]) -> list[Any]:
         """Runs one backend call; subclasses add behavior around it."""
