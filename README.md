@@ -57,6 +57,14 @@ Other commands: `sweep` (seeds and parameter grids, loading the model once), `re
 
 In the viewer: Space plays and pauses, the arrow keys step, drag to orbit, scroll to zoom, and click an agent to follow it and see its details.
 
+## Checking the engine
+
+```sh
+uv run pytest
+```
+
+This runs every scenario on the fake model and checks that the same seed still gives byte-for-byte the same log as the saved one in `tests/golden/`, at any batch size and after resuming from a snapshot. When a change is meant to alter runs, save new logs with `TERRARIUM_UPDATE_GOLDEN=1 uv run pytest` and review the diff.
+
 ## Developing the viewer
 
 ```sh
