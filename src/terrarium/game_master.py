@@ -2,8 +2,9 @@ from terrarium.actions import FreeActions
 from terrarium.context import StepContext
 from terrarium.conversations import Conversations
 from terrarium.entity import Entity
-from terrarium.events import Encounter
+from terrarium.events import PhaseStarted
 from terrarium.interventions import Intervention
+from terrarium.phases import Act, Measure, Meet, Move, Phase, StepRecord
 from terrarium.spaces.base import Space
 from terrarium.state import Probe, StateChange, UpdateRule, commit_changes
 
@@ -42,6 +43,7 @@ class GameMaster:
         update_rules: list[UpdateRule] | None = None,
         actions: FreeActions | None = None,
         interventions: list[Intervention] | None = None,
+        phases: list[Phase] | None = None,
     ):
         """Creates the Game Master from its rule components.
 
@@ -53,6 +55,8 @@ class GameMaster:
             update_rules: Turn probe results into state changes, applied at the end of the step.
             actions: Lets entities act freely each step, with a resolver deciding the outcomes.
             interventions: Act on the world on a schedule, at the end of a step.
+            phases: The ordered stages of every step. Defaults to move, talk, act (when
+                there are actions) and measure, which is the classic step.
         """
         self.space = space
         self.conversations = conversations or Conversations()
@@ -62,26 +66,43 @@ class GameMaster:
         self.actions = actions
         self.interventions = interventions or []
         self.pending: list[StateChange] = []
+        self.phases = phases if phases is not None else self.default_phases()
+
+    def default_phases(self) -> list[Phase]:
+        """Returns the classic step: move, talk, act when there are actions, then measure."""
+        phases: list[Phase] = [Move(), Meet()]
+        if self.actions is not None:
+            phases.append(Act())
+        phases.append(Measure())
+        return phases
 
     def start(self, entities: list[Entity], context: StepContext) -> None:
         """Places entities in the space before the first step."""
         self.space.place(entities, context)
 
-    def step(self, entities: list[Entity], context: StepContext) -> None:
-        """Runs one timestep: choose who takes part, move, meet, talk, then measure with probes."""
-        taking_part = self.acting.select(entities, context)
-        self.space.move(taking_part, context)
-        groups = self.space.encounters(taking_part, context)
-        for group in groups:
-            context.log.emit(Encounter, targets=[entity.id for entity in group], distance=self.space.distance(group))
-        scenes = self.conversations.run(groups, context)
-        if self.actions is not None:
-            self.actions.run(taking_part, context)
-        results = []
-        for probe in self.probes:
-            results.extend(probe.run(scenes, taking_part, context))
-        for rule in self.update_rules:
-            self.pending.extend(rule.apply(results, context))
+    def step(self, entities: list[Entity], context: StepContext) -> StepRecord:
+        """Runs one timestep: choose who takes part, then run every phase in order.
+
+        A phase that commits makes its memories and state changes visible to the phases
+        after it in the same step.
+
+        Returns:
+            The step record the phases filled in.
+        """
+        record = StepRecord(entities, self.acting.select(entities, context))
+        for phase in self.phases:
+            if phase.announce:
+                context.log.emit(PhaseStarted, name=phase.name)
+            phase.run(self, record, context)
+            if phase.commit:
+                self.settle(entities, context)
+        return record
+
+    def settle(self, entities: list[Entity], context: StepContext) -> None:
+        """Commits every entity's components, batched, then applies pending state changes."""
+        context.scheduler.run({entity.id: entity.update() for entity in entities})
+        commit_changes(self.pending, context)
+        self.pending = []
 
     def get_state(self) -> dict:
         """Returns the Game Master's changing state, taken between steps."""
@@ -90,6 +111,7 @@ class GameMaster:
         return {
             "space": self.space.get_state(),
             "resolver": self.actions.resolver.get_state() if self.actions else {},
+            "phases": [phase.get_state() for phase in self.phases],
         }
 
     def set_state(self, state: dict) -> None:
@@ -97,12 +119,12 @@ class GameMaster:
         self.space.set_state(state["space"])
         if self.actions is not None:
             self.actions.resolver.set_state(state.get("resolver", {}))
+        for phase, phase_state in zip(self.phases, state.get("phases", [])):
+            phase.set_state(phase_state)
 
     def commit(self, entities: list[Entity], context: StepContext) -> None:
-        """Ends the step: entities commit their components, batched, then pending state changes apply."""
-        context.scheduler.run({entity.id: entity.update() for entity in entities})
-        commit_changes(self.pending, context)
-        self.pending = []
+        """Ends the step: commit everything, then run the interventions that are due."""
+        self.settle(entities, context)
         for intervention in self.interventions:
             if intervention.due(context.t + 1):
                 intervention.apply(entities, self.space, context)

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MONO_DEFAULT, readable, type RunIndex, type SceneState } from "../model";
+import { MONO_DEFAULT, readable, type RunIndex, type SceneInfo, type SceneState } from "../model";
 
 interface TranscriptProps {
   index: RunIndex;
@@ -8,8 +8,19 @@ interface TranscriptProps {
 }
 
 /**
- * Lists the conversations of the current step, highlighting the line being spoken
- * and dimming lines that have not been said yet.
+ * Capitalizes a phase name for display.
+ *
+ * @param name The phase name from the log.
+ * @returns The display label.
+ */
+function phaseLabel(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/**
+ * Lists the conversations and actions of the current step, grouped by phase when the
+ * scenario has phases, highlighting the line being spoken and dimming lines not yet said.
+ * Whispers are marked as private.
  *
  * @param props The run index, the current scene, and anything to show above the conversations.
  * @returns The transcript panel.
@@ -20,12 +31,24 @@ export function Transcript({ index, scene, children }: TranscriptProps) {
   const conversations = scene.step?.scenes ?? [];
   const turns = Math.max(scene.step?.turns ?? 0, 1);
   const slot = scene.talkPhase < 0 ? -1 : Math.floor(scene.talkPhase * turns);
+  const phases = scene.step?.phases ?? [];
+  const groups: { phase: string | null; scenes: SceneInfo[] }[] = [];
+  conversations.forEach((conversation) => {
+    const current = groups[groups.length - 1];
+    if (current && current.phase === conversation.phase) current.scenes.push(conversation);
+    else groups.push({ phase: conversation.phase, scenes: [conversation] });
+  });
+  const active = conversations.find((conversation) => conversation.lines.some((line) => line.turn === slot));
+  const now = active?.phase ?? (phases.length > 0 && scene.talkPhase < 0 ? phases[0] : null);
   return (
     <aside className="panel transcript">
       {children}
       <header className="panel-header">
         <h2>Activity</h2>
-        <span className="muted">Step {scene.t + 1}</span>
+        <span className="step-meta">
+          {now && <span className="phase-now">{phaseLabel(now)}</span>}
+          <span className="muted">Step {scene.t + 1}</span>
+        </span>
       </header>
       {(scene.step?.notices ?? []).map((notice, i) => (
         <section key={`notice-${i}`} className="notice">
@@ -36,22 +59,30 @@ export function Transcript({ index, scene, children }: TranscriptProps) {
         </section>
       ))}
       {conversations.length === 0 && <p className="empty">Nothing happened this step.</p>}
-      {conversations.map((conversation) => (
-        <section key={conversation.id} className="conversation">
-          <h3>{conversation.participants.map((id) => names.get(id) ?? id).join(" and ")}</h3>
-          {conversation.attempt && <p className="attempt">Tries: {conversation.attempt}</p>}
-          {conversation.lines.map((line) => {
-            const state = line.turn < slot ? "said" : line.turn === slot ? "saying" : "unsaid";
-            return (
-              <p key={line.turn} className={`line ${state}`}>
-                <span className="speaker" style={{ color: readable(colors.get(line.speaker) ?? MONO_DEFAULT) }}>
-                  {names.get(line.speaker) ?? line.speaker}
-                </span>
-                {line.text}
-              </p>
-            );
-          })}
-        </section>
+      {groups.map((group, groupIndex) => (
+        <div key={`${group.phase ?? "none"}-${groupIndex}`} className="phase-group">
+          {group.phase && <h4 className="phase-title">{phaseLabel(group.phase)}</h4>}
+          {group.scenes.map((conversation) => (
+            <section key={conversation.id} className={`conversation ${conversation.kind}`}>
+              <h3>
+                <span>{conversation.participants.map((id) => names.get(id) ?? id).join(" and ")}</span>
+                {conversation.kind === "whisper" && <span className="private">Private</span>}
+              </h3>
+              {conversation.attempt && <p className="attempt">Tries: {conversation.attempt}</p>}
+              {conversation.lines.map((line) => {
+                const state = line.turn < slot ? "said" : line.turn === slot ? "saying" : "unsaid";
+                return (
+                  <p key={line.turn} className={`line ${state}`}>
+                    <span className="speaker" style={{ color: readable(colors.get(line.speaker) ?? MONO_DEFAULT) }}>
+                      {names.get(line.speaker) ?? line.speaker}
+                    </span>
+                    {line.text}
+                  </p>
+                );
+              })}
+            </section>
+          ))}
+        </div>
       ))}
     </aside>
   );

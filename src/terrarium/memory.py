@@ -164,9 +164,14 @@ class MemoryStream(Component):
         self._pending.append((kind, text, list(evidence or [])))
 
     def update(self) -> Routine:
-        """Writes buffered memories at the current time, then advances the memory's clock by one step."""
-        written = yield from self.write(self.now)
-        self.now += 1
+        """Writes buffered memories stamped with the current step, then moves the memory's clock past it.
+
+        A step can commit several times when it has committing phases; every commit in a
+        step stamps memories with the same step.
+        """
+        step = self.entity.log.t if self.entity.log is not None else self.now
+        written = yield from self.write(step)
+        self.now = step + 1
         return written
 
     def write(self, at: int) -> Routine:

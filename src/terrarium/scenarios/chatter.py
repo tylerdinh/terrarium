@@ -4,6 +4,7 @@ from terrarium.components import Instructions, Persona, RecentMemory
 from terrarium.conversations import Conversations
 from terrarium.entity import Entity
 from terrarium.game_master import GameMaster
+from terrarium.phases import Meet, Move, Phase, Whisper
 from terrarium.rng import Streams
 from terrarium.scenario import Params, Scenario, World, register
 from terrarium.scenarios.common import big_five, names_for
@@ -20,6 +21,8 @@ class ChatterParams(Params):
     height: int = 10
     talk_radius: int = 2
     cooldown: int = 2
+    whispers: bool = False
+    reveal_whispers: bool = False
 
 
 @register
@@ -50,5 +53,12 @@ class Chatter(Scenario):
             if params.world == "grid"
             else WellMixed()
         )
-        game_master = GameMaster(space, Conversations(turns_per_participant=params.turns))
+        phases: list[Phase] | None = None
+        if params.whispers:
+            phases = [
+                Move(announce=True),
+                Whisper(reveal_pairs=params.reveal_whispers, announce=True, commit=True),
+                Meet(announce=True),
+            ]
+        game_master = GameMaster(space, Conversations(turns_per_participant=params.turns), phases=phases)
         return World(entities, game_master)

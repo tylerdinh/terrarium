@@ -487,6 +487,52 @@
       "title": "Moved",
       "type": "object"
     },
+    "PhaseStarted": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "phase_started",
+          "default": "phase_started",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "name"
+      ],
+      "title": "PhaseStarted",
+      "type": "object"
+    },
     "Placed": {
       "additionalProperties": false,
       "properties": {
@@ -1083,6 +1129,7 @@
       "memory_written": "#/$defs/MemoryWritten",
       "model_call": "#/$defs/ModelCall",
       "moved": "#/$defs/Moved",
+      "phase_started": "#/$defs/PhaseStarted",
       "placed": "#/$defs/Placed",
       "probe_answered": "#/$defs/ProbeAnswered",
       "run_ended": "#/$defs/RunEnded",
@@ -1118,6 +1165,9 @@
     },
     {
       "$ref": "#/$defs/Encounter"
+    },
+    {
+      "$ref": "#/$defs/PhaseStarted"
     },
     {
       "$ref": "#/$defs/SceneStarted"

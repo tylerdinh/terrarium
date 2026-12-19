@@ -10,6 +10,8 @@ import { Diorama } from "./Diorama";
 import { EventBubbles } from "./EventBubbles";
 import { day, night, theme } from "./theme";
 
+const PRIVATE_LINK = "#B57250";
+
 interface WorldProps {
   scene: SceneState;
   world: WorldInfo;
@@ -76,8 +78,11 @@ export function World({ scene, world, selectedId, onSelect, reducedMotion }: Wor
                 ? [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2]
                 : [(from[0] + to[0]) / 2, 0.06 + Math.hypot(to[0] - from[0], to[2] - from[2]) * 0.18, (from[2] + to[2]) / 2]
             }
-            color={mood.link}
+            color={link.private ? PRIVATE_LINK : mood.link}
             lineWidth={network ? 2 + link.strength * 1.5 : 2}
+            dashed={link.private}
+            dashSize={0.18}
+            gapSize={0.12}
             transparent
             opacity={link.strength * 0.9}
           />

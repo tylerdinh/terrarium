@@ -22,6 +22,9 @@ export interface SceneInfo {
   t: number;
   participants: string[];
   lines: LineInfo[];
+  kind: string;
+  phase: string | null;
+  offset: number;
   attempt?: string;
 }
 
@@ -36,6 +39,7 @@ export interface StepInfo {
   scenes: SceneInfo[];
   turns: number;
   notices: NoticeInfo[];
+  phases: string[];
 }
 
 export interface ViewValue {
@@ -129,6 +133,7 @@ export interface LinkView {
   from: string;
   to: string;
   strength: number;
+  private: boolean;
 }
 
 export interface SceneState {
@@ -162,6 +167,16 @@ export function buildIndex(log: ParsedLog): RunIndex {
   const probes = new Map<string, ProbeInfo[]>();
   const memories = new Map<string, MemoryInfo[]>();
   const removedAt = new Map<string, number>();
+  let phase: string | null = null;
+  let last: "scene" | "line" | "action" | null = null;
+  let batch = 0;
+  const startBatch = (step: StepInfo, kind: "scene" | "action") => {
+    if (last === "line" || (kind === "scene" && last === "action") || (kind === "action" && last !== "action")) {
+      batch = step.turns;
+    }
+    last = kind;
+    return batch;
+  };
   const push = <T,>(map: Map<string, T[]>, key: string, item: T) => {
     const list = map.get(key) ?? [];
     list.push(item);
@@ -170,7 +185,7 @@ export function buildIndex(log: ParsedLog): RunIndex {
   const steps: StepInfo[] = [];
   const scenes = new Map<string, SceneInfo>();
   const stepAt = (t: number): StepInfo => {
-    while (steps.length <= t) steps.push({ t: steps.length, scenes: [], turns: 0, notices: [] });
+    while (steps.length <= t) steps.push({ t: steps.length, scenes: [], turns: 0, notices: [], phases: [] });
     return steps[t];
   };
   log.events.forEach((event: LogEvent) => {
@@ -187,16 +202,20 @@ export function buildIndex(log: ParsedLog): RunIndex {
         break;
       case "action_resolved": {
         if (!event.actor) break;
+        const step = stepAt(event.t);
+        const offset = startBatch(step, "action");
         const scene: SceneInfo = {
           id: `action-${event.seq}`,
           t: event.t,
           participants: [event.actor],
-          lines: [{ sceneId: `action-${event.seq}`, speaker: event.actor, text: event.outcome, turn: 0 }],
+          lines: [{ sceneId: `action-${event.seq}`, speaker: event.actor, text: event.outcome, turn: offset }],
+          kind: "action",
+          phase,
+          offset,
           attempt: event.attempt,
         };
-        const step = stepAt(event.t);
         step.scenes.push(scene);
-        step.turns = Math.max(step.turns, 1);
+        step.turns = Math.max(step.turns, offset + 1);
         break;
       }
       case "intervention":
@@ -226,24 +245,42 @@ export function buildIndex(log: ParsedLog): RunIndex {
         break;
       case "step_started":
         stepAt(event.t);
+        phase = null;
+        last = null;
+        batch = 0;
         before[event.t] = new Map(current);
         break;
       case "step_ended":
         after[event.t] = new Map(current);
         stateAfter[event.t] = new Map(state);
         break;
+      case "phase_started":
+        stepAt(event.t).phases.push(event.name);
+        phase = event.name;
+        break;
       case "scene_started": {
-        const scene: SceneInfo = { id: event.scene_id, t: event.t, participants: event.targets, lines: [] };
+        const step = stepAt(event.t);
+        const scene: SceneInfo = {
+          id: event.scene_id,
+          t: event.t,
+          participants: event.targets,
+          lines: [],
+          kind: event.kind,
+          phase,
+          offset: startBatch(step, "scene"),
+        };
         scenes.set(scene.id, scene);
-        stepAt(event.t).scenes.push(scene);
+        step.scenes.push(scene);
         break;
       }
       case "utterance": {
         const scene = scenes.get(event.scene_id);
         if (!scene || !event.actor) break;
-        scene.lines.push({ sceneId: scene.id, speaker: event.actor, text: event.text, turn: scene.lines.length });
+        const turn = scene.offset + scene.lines.length;
+        scene.lines.push({ sceneId: scene.id, speaker: event.actor, text: event.text, turn });
         const step = stepAt(event.t);
-        step.turns = Math.max(step.turns, scene.lines.length);
+        step.turns = Math.max(step.turns, turn + 1);
+        last = "line";
         break;
       }
       default:
@@ -467,7 +504,7 @@ export function sceneAt(index: RunIndex, time: number): SceneState {
   const endState = index.stateAfter[t] ?? startState;
   const recolor = smoothstep(0.9, 1, phase);
   const envelope = talkPhase < 0 ? 0 : smoothstep(0, 0.12, talkPhase) * (1 - smoothstep(0.88, 1, talkPhase));
-  const partnerCenter = new Map<string, Vec3>();
+  const partnerCenter = new Map<string, { center: Vec3; weight: number }>();
   const bubbles: BubbleView[] = [];
   const links: LinkView[] = [];
   const activeLines: LineInfo[] = [];
@@ -483,14 +520,18 @@ export function sceneAt(index: RunIndex, time: number): SceneState {
       center[0] += home[0] / members.length;
       center[2] += home[2] / members.length;
     });
-    members.forEach((member) => partnerCenter.set(member.id, center));
+    const turns = Math.max(step?.turns ?? 0, 1);
+    const start = scene.offset / turns;
+    const end = Math.max(scene.offset + scene.lines.length, scene.offset + 1) / turns;
+    const together =
+      talkPhase < 0 ? 0 : envelope * smoothstep(start - 0.04, start + 0.04, talkPhase) * (1 - smoothstep(end - 0.04, end + 0.04, talkPhase));
+    if (together > 0.01) members.forEach((member) => partnerCenter.set(member.id, { center, weight: together }));
     for (let i = 0; i < members.length; i++) {
       for (let j = i + 1; j < members.length; j++) {
-        links.push({ from: members[i].id, to: members[j].id, strength: envelope });
+        links.push({ from: members[i].id, to: members[j].id, strength: together, private: scene.kind === "whisper" });
       }
     }
     if (talkPhase < 0) continue;
-    const turns = Math.max(step?.turns ?? 0, 1);
     const slot = Math.floor(talkPhase * turns);
     const line = scene.lines.find((candidate) => candidate.turn === slot);
     if (line) {
@@ -508,8 +549,9 @@ export function sceneAt(index: RunIndex, time: number): SceneState {
   });
   const agents: AgentView[] = present.map((entity) => {
     const home = homes.get(entity.id) ?? [0, 0, 0];
-    const center = partnerCenter.get(entity.id);
-    const pull = center ? (index.world.kind === "grid" ? 0.2 : 0.35) * envelope : 0;
+    const partner = partnerCenter.get(entity.id);
+    const center = partner?.center;
+    const pull = partner ? (index.world.kind === "grid" ? 0.2 : 0.35) * partner.weight : 0;
     const position: Vec3 = center
       ? [home[0] + (center[0] - home[0]) * pull, 0, home[2] + (center[2] - home[2]) * pull]
       : home;
@@ -518,7 +560,7 @@ export function sceneAt(index: RunIndex, time: number): SceneState {
       name: entity.name,
       position,
       home,
-      talking: center ? envelope : 0,
+      talking: partner ? partner.weight : 0,
       speaking: speaking.get(entity.id) ?? 0,
       hop: hops.get(entity.id) ?? -1,
       color: agentColor(index.view, startState.get(entity.id), endState.get(entity.id), recolor),

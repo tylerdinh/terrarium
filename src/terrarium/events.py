@@ -74,6 +74,11 @@ class Encounter(Event):
     distance: int
 
 
+class PhaseStarted(Event):
+    type: Literal["phase_started"] = "phase_started"
+    name: str
+
+
 class SceneStarted(Event):
     type: Literal["scene_started"] = "scene_started"
     scene_id: str
@@ -159,11 +164,11 @@ class RunEnded(Event):
 
 
 AnyEvent = Annotated[
-    StepStarted | StepEnded | EntitySpawned | Placed | Moved | Encounter | SceneStarted | Utterance | SceneEnded | ProbeAnswered | StateChanged | MemoryWritten | ActionResolved | InterventionApplied | EntityRemoved | SnapshotTaken | ModelCall | RunEnded,
+    StepStarted | StepEnded | EntitySpawned | Placed | Moved | Encounter | PhaseStarted | SceneStarted | Utterance | SceneEnded | ProbeAnswered | StateChanged | MemoryWritten | ActionResolved | InterventionApplied | EntityRemoved | SnapshotTaken | ModelCall | RunEnded,
     Field(discriminator="type"),
 ]
 LogRecord = Annotated[
-    RunHeader | StepStarted | StepEnded | EntitySpawned | Placed | Moved | Encounter | SceneStarted | Utterance | SceneEnded | ProbeAnswered | StateChanged | MemoryWritten | ActionResolved | InterventionApplied | EntityRemoved | SnapshotTaken | ModelCall | RunEnded,
+    RunHeader | StepStarted | StepEnded | EntitySpawned | Placed | Moved | Encounter | PhaseStarted | SceneStarted | Utterance | SceneEnded | ProbeAnswered | StateChanged | MemoryWritten | ActionResolved | InterventionApplied | EntityRemoved | SnapshotTaken | ModelCall | RunEnded,
     Field(discriminator="type"),
 ]
 LOG_RECORD = TypeAdapter(LogRecord)

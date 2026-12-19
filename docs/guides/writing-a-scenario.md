@@ -59,6 +59,37 @@ uv run terrarium run cafe --steps 12 --set agents=8
 - **Memory**: `RecentMemory(n)` for cheap agents, or `MemoryStream` plus `Reflection` for rich ones. Share one `EmbeddingCache` and list it in `World(..., shared=[cache])` so snapshots include it.
 - **Interventions**: `Broadcast(message, start=3)` or `Remove(choose, every=5)` run at the end of a step.
 
+## Phases
+
+A step runs the Game Master's phases in order. By default that's move, talk, act and measure. Pass `phases=` to define your own; each phase can `announce` itself in the log (the viewer groups activity under it) and `commit` when it ends, so later phases in the same step see its results.
+
+```python
+from terrarium.phases import Measure, Meet, Move, Rules, Whisper
+
+
+def storyteller(gm, step, context):
+    """Resolves night actions in code and tells each player what they learned."""
+    for entity in step.taking_part:
+        entity.observe("You learned that one of Ada and Bruno is the Imp.")
+
+
+GameMaster(
+    space,
+    phases=[
+        Rules(storyteller, name="night", announce=True, commit=True),
+        Whisper(rounds=2, reveal_pairs=False, announce=True, commit=True),
+        Meet(announce=True),
+        Measure(announce=True),
+    ],
+)
+```
+
+- `Move`, `Meet`, `Act` and `Measure` are the classic phases.
+- `Whisper` lets entities choose someone to talk to privately. `reveal_pairs=True` tells everyone else who whispered with whom.
+- `Rules` wraps your own code. Subclass `Phase` for anything with state; give it `get_state` and `set_state` for snapshots.
+
+`chatter` shows phases and whispers: `uv run terrarium run chatter --set whispers=true --watch`.
+
 ## Rules that keep runs reproducible
 
 - Draw every random choice from a named stream: `streams.get("roles")`, never the `random` module.

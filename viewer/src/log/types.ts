@@ -6,6 +6,7 @@ export type TerrariumLogRecord =
   | Placed
   | Moved
   | Encounter
+  | PhaseStarted
   | SceneStarted
   | Utterance
   | SceneEnded
@@ -102,6 +103,14 @@ export interface Encounter {
   targets: string[];
   type: "encounter";
   distance: number;
+}
+export interface PhaseStarted {
+  seq: number;
+  t: number;
+  actor: string | null;
+  targets: string[];
+  type: "phase_started";
+  name: string;
 }
 export interface SceneStarted {
   seq: number;

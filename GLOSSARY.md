@@ -22,6 +22,12 @@
 
 **Game Master.** The world's rules, built from parts: who takes part each step, the space, conversations, free actions and their resolver, probes, update rules and interventions. World facts are changed only by code.
 
+**Phase.** One ordered stage of a step, such as move, whisper, talk, act, measure, or a scenario's own rules. A phase that commits makes its memories and state changes visible to later phases in the same step. Without custom phases, a step is move, talk, act and measure.
+
+**Rules phase.** Scenario code run as a phase, for code-first game rules such as a social deduction game's storyteller.
+
+**Whisper.** A private conversation between two entities who chose each other in a whisper phase. Only the participants remember it; whether others learn who whispered is a flag.
+
 **Space.** Where entities are and who can meet whom: a grid, a social network, a well-mixed population, or a text-only world.
 
 **Encounter.** A group of entities the space brings together in a step.

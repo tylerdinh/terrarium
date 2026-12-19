@@ -704,3 +704,41 @@ code {
     animation: none !important;
   }
 }
+
+.step-meta {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.phase-now {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--aqua-deep);
+}
+
+.phase-title {
+  margin: 0;
+  padding: 12px 18px 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.conversation h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.private {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sand);
+}
+
+.conversation.whisper {
+  background: rgb(255 246 229 / 0.35);
+}
