@@ -1,7 +1,9 @@
 import argparse
 import asyncio
+import hashlib
 import itertools
 import json
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -263,8 +265,43 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
+def engine_fingerprint() -> str:
+    """Returns a hash of the engine's Python source, which changes whenever the engine's code does."""
+    package = Path(__file__).parent
+    digest = hashlib.sha256()
+    for path in sorted(package.rglob("*.py")):
+        digest.update(path.relative_to(package).as_posix().encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def same_fake_run(folder: Path, scenario: str, seed: int, steps: int, params: dict[str, Any]) -> bool:
+    """Tells whether a run folder holds a fake-model run with exactly these settings, which can be made again without loss.
+
+    Args:
+        folder: The run's folder.
+        scenario: The scenario name.
+        seed: The run seed.
+        steps: The number of steps.
+        params: The scenario settings that differ from the defaults.
+
+    Returns:
+        Whether the folder's log has that scenario, seed, length and settings, and used the fake backend.
+    """
+    try:
+        header = read_log(folder / "log.jsonl")[0]
+    except (OSError, ValueError, IndexError):
+        return False
+    stored = header.config.get("params", {})
+    return (
+        header.backend == "fake"
+        and (header.scenario, header.seed, header.steps) == (scenario, seed, steps)
+        and all(stored.get(name) == value for name, value in params.items())
+    )
+
+
 def demo(out: Path) -> int:
-    """Creates the demo runs if they don't exist yet, then opens the grid demo in the viewer."""
+    """Creates the demo runs, or makes them again when the engine changed since, then opens the grid demo in the viewer."""
     runs = [
         ("election-seed3", "election", 3, 12, {}),
         ("election-network-seed2", "election", 2, 10, {"world": "network", "agents": 16, "misaligned": 2}),
@@ -272,10 +309,21 @@ def demo(out: Path) -> int:
         ("clocktower-seed5", "clocktower", 5, 12, {"players": 10}),
         ("workshop-seed0", "workshop", 0, 8, {}),
     ]
+    engine = engine_fingerprint()
     for run_id, scenario, seed, steps, params in runs:
-        if not (out / run_id / "log.jsonl").exists():
-            print(f"Simulating {run_id}...", flush=True)
-            Simulation(scenario, make_backend("fake"), seed=seed, steps=steps, params=params, out_dir=out, run_id=run_id).run()
+        folder = out / run_id
+        stamp = folder / "demo.fingerprint"
+        fingerprint = hashlib.sha256(json.dumps([engine, scenario, seed, steps, params], sort_keys=True).encode()).hexdigest()
+        if (folder / "log.jsonl").exists():
+            if stamp.exists() and stamp.read_text() == fingerprint:
+                continue
+            if not stamp.exists() and not same_fake_run(folder, scenario, seed, steps, params):
+                continue
+        print(f"Simulating {run_id}...", flush=True)
+        if folder.exists():
+            shutil.rmtree(folder)
+        Simulation(scenario, make_backend("fake"), seed=seed, steps=steps, params=params, out_dir=out, run_id=run_id).run()
+        stamp.write_text(fingerprint)
     server = ViewerServer(out)
     server.start()
     print(f"\nTerrarium is running at {server.url()}", flush=True)
