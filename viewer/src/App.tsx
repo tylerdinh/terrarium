@@ -153,7 +153,7 @@ function cameraStart(index: RunIndex): [number, number, number] {
   const radius = index.world.extent;
   if (index.world.kind === "network") return [0, radius * 0.5, radius * 2.1];
   if (index.world.kind === "grid") return [0, radius * 2.3, radius * 2.75];
-  return [0, radius * 1.45, radius * 2];
+  return [0, radius * 1.75, radius * 2.55];
 }
 
 const LIVE_LABELS: Record<LiveStatus, string> = {
@@ -213,7 +213,7 @@ function Run({ index, live }: RunProps) {
   }, [playback.time, setTime, toggle]);
 
   return (
-    <div className={`run${scene.nightness > 0.5 ? " night" : ""}${CLEAN ? " clean" : ""}`}>
+    <div className={`run${scene.nightness > 0.3 ? " night" : ""}${CLEAN ? " clean" : ""}`}>
       <div className="stage">
         <Canvas
           camera={{ position: cameraStart(index), fov: 38 }}

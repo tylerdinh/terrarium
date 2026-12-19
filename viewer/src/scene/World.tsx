@@ -2,17 +2,16 @@ import { QuadraticBezierLine } from "@react-three/drei";
 import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { useMemo } from "react";
 import { BufferGeometry, Float32BufferAttribute } from "three";
-import { mixColor, type SceneState, type WorldInfo } from "../model";
+import { type SceneState, type WorldInfo } from "../model";
 import { Agent } from "./Agent";
 import { Atmosphere } from "./Atmosphere";
 import { Bubble } from "./Bubble";
-import { Diorama } from "./Diorama";
+import { Diorama, Island } from "./Diorama";
 import { EventBubbles } from "./EventBubbles";
 import { Arrows } from "./Arrows";
-import { blendMood, day, night, theme } from "./theme";
+import { blendMood, day, night } from "./theme";
 
 const PRIVATE_LINK = "#B57250";
-const NIGHT_FLOOR = "#2B4566";
 
 interface WorldProps {
   scene: SceneState;
@@ -52,7 +51,7 @@ export function World({ scene, world, selectedId, onSelect, reducedMotion, showA
 
   return (
     <group>
-      <Atmosphere mood={mood} extent={world.extent} floor={!network} />
+      <Atmosphere mood={mood} extent={world.extent} floor={!network} clouds={network ? 0 : Math.max(0, 1 - scene.nightness * 2)} />
       {world.kind === "grid" ? (
         <Diorama world={world} />
       ) : network ? (
@@ -62,10 +61,7 @@ export function World({ scene, world, selectedId, onSelect, reducedMotion, showA
           </lineSegments>
         )
       ) : (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
-          <circleGeometry args={[world.extent, 96]} />
-          <meshPhysicalMaterial color={mixColor(theme.tile, NIGHT_FLOOR, scene.nightness)} roughness={0.3} clearcoat={1} clearcoatRoughness={0.08} />
-        </mesh>
+        <Island world={world} nightness={scene.nightness} />
       )}
       {scene.links.map((link) => {
         const from = positions.get(link.from);
