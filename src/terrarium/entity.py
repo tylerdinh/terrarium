@@ -1,4 +1,5 @@
 import inspect
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, TypeVar
 
@@ -17,6 +18,10 @@ class ActionSpec:
     max_tokens: int = 200
     low: int = 1
     high: int = 5
+    parse: Callable[[str], Any] | None = None
+    fallback: Any = ""
+    json_schema: dict[str, Any] | None = None
+    decline: str | None = None
 
 
 class Component:
@@ -102,10 +107,26 @@ class PromptDecider(Decider):
         return [{"role": "system", "content": "\n\n".join(sections)}, {"role": "user", "content": user}]
 
     def decide(self, contexts: list[tuple[str, str]], spec: ActionSpec) -> Routine:
-        """Asks the model for a free reply, a choice, a yes/no answer or a number, depending on the spec."""
+        """Asks the model for a free reply, a choice, a yes/no answer or a number, depending on the spec.
+
+        A free reply uses the spec's parser, fallback and reply hints, so a decision can
+        ask for JSON arguments or allow the speaker to decline.
+        """
         messages = self.messages(contexts, spec)
         if spec.kind == "free":
-            return (yield from ask(Generate(messages, spec.purpose, spec.max_tokens)))
+            return (
+                yield from ask(
+                    Generate(
+                        messages,
+                        spec.purpose,
+                        spec.max_tokens,
+                        parse=spec.parse,
+                        fallback=spec.fallback,
+                        json_schema=spec.json_schema,
+                        decline=spec.decline,
+                    )
+                )
+            )
         if spec.kind == "choice":
             return (yield from ask(Choose(messages, spec.options, spec.purpose)))
         if spec.kind == "yes_no":

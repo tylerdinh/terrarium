@@ -79,6 +79,7 @@ class Simulation:
             world=world.game_master.space.describe(),
             view=self.scenario.view,
             parent=self.parent,
+            clock=world.clock.spec() if world.clock is not None else None,
         )
 
     def run(self) -> EventLog:
@@ -176,7 +177,7 @@ class Simulation:
         for entity in world.entities:
             entity.log = log
         scheduler = Scheduler(self.backend, log, self.seed, self.max_attempts, self.batch_size)
-        return StepContext(scheduler, log, streams)
+        return StepContext(scheduler, log, streams, game_master=world.game_master, clock=world.clock)
 
     def _loop(self, world: World, context: StepContext, start: int) -> None:
         """Runs steps from start to the end, snapshotting on schedule, then logs the end of the run."""

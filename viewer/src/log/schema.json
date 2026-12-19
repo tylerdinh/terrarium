@@ -100,6 +100,23 @@
       "title": "Announced",
       "type": "object"
     },
+    "ClockSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "string"
+        },
+        "step": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "step"
+      ],
+      "title": "ClockSpec",
+      "type": "object"
+    },
     "Encounter": {
       "additionalProperties": false,
       "properties": {
@@ -428,6 +445,77 @@
         "evidence"
       ],
       "title": "MemoryWritten",
+      "type": "object"
+    },
+    "MessageSent": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "message_sent",
+          "default": "message_sent",
+          "type": "string"
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sender": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "visibility": {
+          "default": "public",
+          "enum": [
+            "public",
+            "private"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "channel",
+        "sender",
+        "text",
+        "visibility"
+      ],
+      "title": "MessageSent",
       "type": "object"
     },
     "ModelCall": {
@@ -838,7 +926,7 @@
           "type": "string"
         },
         "schema_version": {
-          "default": "0.3.0",
+          "default": "0.4.0",
           "type": "string"
         },
         "run_id": {
@@ -872,6 +960,17 @@
             {
               "additionalProperties": true,
               "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "clock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClockSpec"
             },
             {
               "type": "null"
@@ -1239,6 +1338,124 @@
       "title": "Told",
       "type": "object"
     },
+    "ToolCalled": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "tool_called",
+          "default": "tool_called",
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "result": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "visibility": {
+          "default": "private",
+          "enum": [
+            "public",
+            "private"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "tool",
+        "arguments",
+        "result",
+        "ok",
+        "visibility"
+      ],
+      "title": "ToolCalled",
+      "type": "object"
+    },
+    "TurnPassed": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "turn_passed",
+          "default": "turn_passed",
+          "type": "string"
+        },
+        "scene_id": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "scene_id",
+        "turn"
+      ],
+      "title": "TurnPassed",
+      "type": "object"
+    },
     "Utterance": {
       "additionalProperties": false,
       "properties": {
@@ -1328,6 +1545,7 @@
       "game_ended": "#/$defs/GameEnded",
       "intervention": "#/$defs/InterventionApplied",
       "memory_written": "#/$defs/MemoryWritten",
+      "message_sent": "#/$defs/MessageSent",
       "model_call": "#/$defs/ModelCall",
       "moved": "#/$defs/Moved",
       "phase_started": "#/$defs/PhaseStarted",
@@ -1342,6 +1560,8 @@
       "step_ended": "#/$defs/StepEnded",
       "step_started": "#/$defs/StepStarted",
       "told": "#/$defs/Told",
+      "tool_called": "#/$defs/ToolCalled",
+      "turn_passed": "#/$defs/TurnPassed",
       "utterance": "#/$defs/Utterance"
     },
     "propertyName": "type"
@@ -1381,6 +1601,9 @@
       "$ref": "#/$defs/SceneEnded"
     },
     {
+      "$ref": "#/$defs/TurnPassed"
+    },
+    {
       "$ref": "#/$defs/ProbeAnswered"
     },
     {
@@ -1405,6 +1628,12 @@
       "$ref": "#/$defs/Announced"
     },
     {
+      "$ref": "#/$defs/ToolCalled"
+    },
+    {
+      "$ref": "#/$defs/MessageSent"
+    },
+    {
       "$ref": "#/$defs/GameEnded"
     },
     {
@@ -1418,5 +1647,5 @@
     }
   ],
   "title": "TerrariumLogRecord",
-  "$id": "https://terrarium.dev/schema/0.3.0/log-record.json"
+  "$id": "https://terrarium.dev/schema/0.4.0/log-record.json"
 }

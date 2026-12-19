@@ -4,6 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
+from terrarium.clock import Clock
 from terrarium.entity import Entity
 from terrarium.game_master import GameMaster
 from terrarium.rng import Streams
@@ -18,6 +19,7 @@ class World:
     entities: list[Entity]
     game_master: GameMaster
     shared: list[Any] = field(default_factory=list)
+    clock: Clock | None = None
 
 
 class Scenario:

@@ -10,7 +10,7 @@ You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org). Fro
 uv run terrarium
 ```
 
-That's it. It simulates four demo runs, builds the viewer the first time, and opens it in your browser. Press Ctrl+C to stop.
+That's it. It simulates five demo runs, builds the viewer the first time, and opens it in your browser. Press Ctrl+C to stop.
 
 ## Running your own
 
@@ -22,7 +22,10 @@ uv run terrarium run election --set world='"network"' --set agents=16 --watch
 uv run terrarium run election --set mind='"rich"' --watch
 uv run terrarium run clocktower --set players=10 --watch   # social deduction with hidden roles
 uv run terrarium report runs/clocktower-seed0             # who won, and how well the town found the Demon
+uv run terrarium run workshop --steps 8 --watch            # a team on a clock using tools, channels and stand-ups
 ```
+
+Beyond moving and talking, agents can use typed tools that change the world in code, send messages in channels and direct messages, and live on a simulated clock; group discussions can let speakers pass. `docs/guides/writing-a-scenario.md` shows how.
 
 Runs use a deterministic fake model by default. To use a local Hugging Face model:
 

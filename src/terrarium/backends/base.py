@@ -16,6 +16,12 @@ class Backend(Protocol):
         that delegate, the name of the backend that answered. The scheduler clears
         `usage` before each call and logs it, summed over attempts, on the request's
         model_call event. Backends that leave it unset are logged with no usage.
+
+        A generate request may also carry hints about the reply it expects, which a
+        backend can use or ignore: `json_schema`, a JSON Schema the reply must match as a
+        JSON object, and `decline`, the reply that means the speaker has nothing to say,
+        such as "PASS". The prompt already asks for both, so models that can't be
+        constrained still see them.
         """
         ...
 

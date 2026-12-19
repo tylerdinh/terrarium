@@ -28,13 +28,25 @@
 
 **Game Master.** The world's rules, built from parts: who takes part each step, the space, conversations, free actions and their resolver, probes, update rules and interventions. World facts are changed only by code.
 
-**Phase.** One ordered stage of a step, such as move, whisper, talk, act, measure, or a scenario's own rules. A phase that commits makes its memories and state changes visible to later phases in the same step. Without custom phases, a step is move, talk, act and measure.
+**Phase.** One ordered stage of a step, such as move, whisper, talk, act, tools, post, measure, or a scenario's own rules. A phase can be limited to some steps, such as only at 9:00 on the clock. A phase that commits makes its memories and state changes visible to later phases in the same step. Without custom phases, a step is move, talk, act and measure.
 
 **Rules phase.** Scenario code run as a phase, for code-first game rules such as a social deduction game's storyteller.
 
 **Whisper.** A private conversation between two entities who chose each other in a whisper phase. Only the participants remember it; whether others learn who whispered is a flag.
 
-**Visibility.** Whether a scene is public or private. Scenes are public unless marked private; whispers are private.
+**Pass.** A speaker's choice to stay silent on its turn in a group discussion, by replying PASS or nothing, when the conversation allows passing. A passed turn is logged as turn_passed, not as an utterance. A scene can end early once everyone passes in the same round.
+
+**Tool.** A typed action an entity can take in the world: a name, a description, a Pydantic model of its arguments, and code that runs the call and returns a result text. In a tools phase each entity chooses a tool or nothing, then writes the arguments as JSON, which are validated before the code runs. Results are private to the caller unless the tool is public. A tool can be limited to some entities. Every call is logged as tool_called.
+
+**Message.** Text one entity (or the world itself) sends to a channel or directly to other entities, outside any conversation and regardless of where anyone is. Messages arrive at the next commit and are logged as message_sent; direct messages and private channels are private.
+
+**Channel.** A named place for messages, like `#general`. Anyone can read and post in a public channel; a private channel is only for its members.
+
+**Inbox.** The component that holds an entity's messages. It shows unread messages before each decision, marks them read, and keeps showing a few recent ones.
+
+**Clock.** The simulated time of a run: a start date and time and how long each step lasts. It is recorded in the run header, scenarios can ask it the time, and the TimeContext component tells entities what time it is.
+
+**Visibility.** Whether a scene, tool call or message is public or private. Scenes are public unless marked private. Whispers, direct messages, posts in private channels, calls to tools that aren't public, and failed tool calls are private.
 
 **Secrets.** An entity's private knowledge: what it believes (which can differ from the truth, like a Drunk who thinks it is the Empath) and everything it has been told privately.
 

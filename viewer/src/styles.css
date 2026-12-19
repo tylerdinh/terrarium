@@ -235,6 +235,25 @@ button {
   line-height: 1.45;
 }
 
+.attempt.call {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.conversation.tool .line {
+  white-space: pre-line;
+}
+
+.conversation.failed .line {
+  color: var(--ink-muted);
+}
+
+.conversation.tool .line .speaker,
+.conversation.message .line .speaker {
+  display: none;
+}
+
 .notice {
   padding: 14px 18px;
   border-bottom: 1px solid var(--hairline);
@@ -293,6 +312,13 @@ button {
   min-width: 96px;
   font-variant-numeric: tabular-nums;
   font-size: 12.5px;
+}
+
+.step-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
 }
 
 .tube {
@@ -762,7 +788,7 @@ code {
   align-items: baseline;
 }
 
-.private {
+.conversation h3 .private {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--sand);

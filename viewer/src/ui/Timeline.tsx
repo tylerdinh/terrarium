@@ -6,17 +6,20 @@ interface TimelineProps {
   duration: number;
   marks: number[];
   onScrub?: () => void;
+  clock?: (step: number) => string | null;
 }
 
 /**
  * Shows the play button, a glass-tube timeline with a tick for each step where something
  * happened, and the playback speed.
  *
- * @param props The playback clock, the run's length in steps, the steps to mark, and a callback when the user scrubs.
+ * @param props The playback clock, the run's length in steps, the steps to mark, a callback when the user scrubs,
+ *   and the simulated time of a step when the run has a clock.
  * @returns The timeline bar.
  */
-export function Timeline({ playback, duration, marks, onScrub }: TimelineProps) {
+export function Timeline({ playback, duration, marks, onScrub, clock }: TimelineProps) {
   const step = Math.min(Math.floor(playback.time), duration - 1);
+  const time = clock?.(step) ?? null;
   return (
     <div className="timeline">
       <button
@@ -41,6 +44,7 @@ export function Timeline({ playback, duration, marks, onScrub }: TimelineProps) 
       <span className="step-label">
         Step {step + 1} <span className="muted">of {duration}</span>
       </span>
+      {time && <span className="step-time">{time}</span>}
       <div className="tube" style={{ "--progress": `${(playback.time / Math.max(duration, 1)) * 100}%` } as React.CSSProperties}>
         <div className="ticks" aria-hidden>
           {marks.map((step) => (

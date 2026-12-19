@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MONO_DEFAULT, readable, type RunIndex, type SceneInfo, type SceneState } from "../model";
+import { clockLabel, MONO_DEFAULT, readable, type RunIndex, type SceneInfo, type SceneState } from "../model";
 
 interface TranscriptProps {
   index: RunIndex;
@@ -24,9 +24,10 @@ function phaseLabel(name: string): string {
 }
 
 /**
- * Lists the conversations and actions of the current step, grouped by phase when the
- * scenario has phases, highlighting the line being spoken and dimming lines not yet said.
- * Whispers are marked as private.
+ * Lists the conversations, actions, tool calls and messages of the current step, grouped
+ * by phase when the scenario has phases, highlighting the line being spoken and dimming
+ * lines not yet said. Whispers, private tool calls, direct messages and private channels
+ * are marked as private.
  *
  * @param props The run index, the current scene, and anything to show above the conversations.
  * @returns The transcript panel.
@@ -47,6 +48,7 @@ export function Transcript({ index, scene, children }: TranscriptProps) {
   const active = conversations.find((conversation) => conversation.lines.some((line) => line.turn === slot));
   const now = scene.nightness > 0.5 ? "night" : (active?.phase ?? (phases.length > 0 && scene.talkPhase < 0 ? phases[0] : null));
   const result = index.result && scene.t === index.duration - 1 ? index.result : null;
+  const time = clockLabel(index.header, scene.t);
   return (
     <aside className="panel transcript">
       {children}
@@ -55,6 +57,7 @@ export function Transcript({ index, scene, children }: TranscriptProps) {
         <span className="step-meta">
           {now && <span className="phase-now">{phaseLabel(now)}</span>}
           <span className="muted">Step {scene.t + 1}</span>
+          {time && <span className="muted">{time}</span>}
         </span>
       </header>
       {(scene.step?.notices ?? []).map((notice, i) => (
@@ -78,12 +81,16 @@ export function Transcript({ index, scene, children }: TranscriptProps) {
         <div key={`${group.phase ?? "none"}-${groupIndex}`} className="phase-group">
           {group.phase && <h4 className="phase-title">{phaseLabel(group.phase)}</h4>}
           {group.scenes.map((conversation) => (
-            <section key={conversation.id} className={`conversation ${conversation.kind} ${conversation.visibility}`}>
+            <section
+              key={conversation.id}
+              className={`conversation ${conversation.kind} ${conversation.visibility}${conversation.failed ? " failed" : ""}`}
+            >
               <h3>
-                <span>{conversation.participants.map((id) => names.get(id) ?? id).join(" and ")}</span>
+                <span>{conversation.heading ?? conversation.participants.map((id) => names.get(id) ?? id).join(" and ")}</span>
                 {conversation.visibility === "private" && <span className="private">Private</span>}
               </h3>
               {conversation.attempt && <p className="attempt">Tries: {conversation.attempt}</p>}
+              {conversation.call && <p className="attempt call">{conversation.call}</p>}
               {conversation.lines.map((line) => {
                 const state = line.turn < slot ? "said" : line.turn === slot ? "saying" : "unsaid";
                 return (

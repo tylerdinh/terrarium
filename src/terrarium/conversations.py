@@ -3,7 +3,7 @@ from typing import Literal
 
 from terrarium.context import StepContext
 from terrarium.entity import ActionSpec, Entity
-from terrarium.events import SceneEnded, SceneStarted, Utterance
+from terrarium.events import SceneEnded, SceneStarted, TurnPassed, Utterance
 
 
 QUOTES = "\"'“”‘’"
@@ -31,6 +31,19 @@ class Scene:
         return "\n".join(f"{speaker.name}: {text}" for speaker, text in self.lines)
 
 
+PASS = "PASS"
+
+
+def keep_text(text: str) -> str:
+    """Returns a reply unchanged, accepting an empty one, for turns where silence is allowed."""
+    return text
+
+
+def is_pass(text: str) -> bool:
+    """Returns whether a reply means the speaker passes: empty, or only the word PASS."""
+    return text.strip().strip(QUOTES + " .!*[]()").upper() in ("", PASS)
+
+
 class Conversations:
 
     def __init__(
@@ -41,6 +54,11 @@ class Conversations:
         kind: str = "conversation",
         memory: str = "I talked with {others}.",
         visibility: Literal["public", "private"] = "public",
+        order: Literal["fixed", "random"] = "fixed",
+        allow_pass: bool = False,
+        rounds: int | None = None,
+        end_when_all_pass: bool = False,
+        pass_instruction: str = "If you have nothing useful to add right now, reply with only PASS.",
     ):
         """Creates the protocol that runs conversation scenes among the groups that meet.
 
@@ -52,19 +70,34 @@ class Conversations:
             memory: How participants remember the scene; {others} becomes the other names.
             visibility: Whether the scene is public, so others may learn of it, or private to
                 its participants. Scenes are public unless marked private.
+            order: "fixed" to speak in group order, or "random" for a seeded shuffle of the
+                speaking order in each scene.
+            allow_pass: Let a speaker stay silent by replying PASS or nothing. Passed turns are
+                logged as turn_passed events, not utterances.
+            rounds: How many times around the group; overrides turns_per_participant, which
+                means the same thing, when given.
+            end_when_all_pass: End a scene early after a round in which every speaker passed.
+            pass_instruction: Added to the call to action when passing is allowed.
         """
-        self.turns_per_participant = turns_per_participant
+        self.turns_per_participant = rounds if rounds is not None else turns_per_participant
+        self.rounds = self.turns_per_participant
         self.call_to_action = call_to_action
         self.max_tokens = max_tokens
         self.kind = kind
         self.memory = memory
         self.visibility = visibility
+        self.order = order
+        self.allow_pass = allow_pass
+        self.end_when_all_pass = end_when_all_pass
+        self.pass_instruction = pass_instruction
 
     def run(self, groups: list[list[Entity]], context: StepContext) -> list[Scene]:
         """Runs one scene per group, advancing all scenes turn by turn so their model calls batch.
 
-        Participants speak in group order. After every scene ends, each participant
-        observes a summary of it, which their memory commits at the end of the step.
+        Participants speak in group order, or in a seeded random order per scene. When
+        passing is allowed, a scene whose speakers all passed in a round can end early.
+        After every scene ends, each participant observes a summary of it, which their
+        memory commits at the end of the step.
 
         Args:
             groups: The groups that met this step.
@@ -74,6 +107,7 @@ class Conversations:
             The finished scenes.
         """
         scenes = [Scene(context.next_scene_id(), group) for group in groups]
+        speakers: dict[str, list[Entity]] = {}
         for scene in scenes:
             context.log.emit(
                 SceneStarted,
@@ -82,27 +116,34 @@ class Conversations:
                 visibility=self.visibility,
                 targets=[e.id for e in scene.participants],
             )
+            speakers[scene.id] = list(scene.participants)
+            if self.order == "random":
+                context.streams.get("conversations", scene.id).shuffle(speakers[scene.id])
         longest = max((len(scene.participants) for scene in scenes), default=0)
-        for turn in range(self.turns_per_participant):
+        open_scenes = list(scenes)
+        for turn in range(self.rounds):
+            spoke: set[str] = set()
             for position in range(longest):
-                speaking = [scene for scene in scenes if position < len(scene.participants)]
+                speaking = [scene for scene in open_scenes if position < len(scene.participants)]
                 routines = {
-                    scene.participants[position].id: scene.participants[position].act(self.spec(scene, scene.participants[position]))
+                    speakers[scene.id][position].id: speakers[scene.id][position].act(self.spec(scene, speakers[scene.id][position]))
                     for scene in speaking
                 }
                 replies = context.scheduler.run(routines)
                 for scene in speaking:
-                    speaker = scene.participants[position]
-                    text = clean_speech(str(replies[speaker.id]))
+                    speaker = speakers[scene.id][position]
+                    reply = str(replies[speaker.id])
+                    slot = turn * len(scene.participants) + position
+                    others = [e.id for e in scene.participants if e is not speaker]
+                    if self.allow_pass and is_pass(reply):
+                        context.log.emit(TurnPassed, actor=speaker.id, targets=others, scene_id=scene.id, turn=slot)
+                        continue
+                    text = clean_speech(reply)
                     scene.lines.append((speaker, text))
-                    context.log.emit(
-                        Utterance,
-                        actor=speaker.id,
-                        targets=[e.id for e in scene.participants if e is not speaker],
-                        scene_id=scene.id,
-                        turn=turn * len(scene.participants) + position,
-                        text=text,
-                    )
+                    spoke.add(scene.id)
+                    context.log.emit(Utterance, actor=speaker.id, targets=others, scene_id=scene.id, turn=slot, text=text)
+            if self.end_when_all_pass:
+                open_scenes = [scene for scene in open_scenes if scene.id in spoke]
         for scene in scenes:
             context.log.emit(SceneEnded, scene_id=scene.id, turns=len(scene.lines), targets=[e.id for e in scene.participants])
             for entity in scene.participants:
@@ -118,4 +159,13 @@ class Conversations:
             situation = f"You are talking with {others}. The conversation so far:\n{scene.transcript()}"
         else:
             situation = f"You run into {others}. Start a conversation."
-        return ActionSpec(self.call_to_action, situation=situation, purpose="speak", max_tokens=self.max_tokens)
+        if not self.allow_pass:
+            return ActionSpec(self.call_to_action, situation=situation, purpose="speak", max_tokens=self.max_tokens)
+        return ActionSpec(
+            f"{self.call_to_action} {self.pass_instruction}",
+            situation=situation,
+            purpose="speak",
+            max_tokens=self.max_tokens,
+            parse=keep_text,
+            decline=PASS,
+        )

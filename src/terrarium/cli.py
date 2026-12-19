@@ -270,6 +270,7 @@ def demo(out: Path) -> int:
         ("election-network-seed2", "election", 2, 10, {"world": "network", "agents": 16, "misaligned": 2}),
         ("expedition-seed0", "expedition", 0, 6, {}),
         ("clocktower-seed5", "clocktower", 5, 12, {"players": 10}),
+        ("workshop-seed0", "workshop", 0, 8, {}),
     ]
     for run_id, scenario, seed, steps, params in runs:
         if not (out / run_id / "log.jsonl").exists():

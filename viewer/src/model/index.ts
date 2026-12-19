@@ -15,6 +15,7 @@ export interface LineInfo {
   speaker: string;
   text: string;
   turn: number;
+  bubble?: string;
 }
 
 export interface SceneInfo {
@@ -27,6 +28,9 @@ export interface SceneInfo {
   phase: string | null;
   offset: number;
   attempt?: string;
+  heading?: string;
+  call?: string;
+  failed?: boolean;
 }
 
 export interface NoticeInfo {
@@ -199,12 +203,24 @@ export function buildIndex(log: ParsedLog): RunIndex {
   let phase: string | null = null;
   let last: "scene" | "line" | "action" | null = null;
   let batch = 0;
-  const startBatch = (step: StepInfo, kind: "scene" | "action") => {
-    if (last === "line" || (kind === "scene" && last === "action") || (kind === "action" && last !== "action")) {
+  let batchPhase: string | null = null;
+  const batchActors = new Set<string>();
+  const startBatch = (step: StepInfo, kind: "scene" | "action", actor?: string | null) => {
+    const again = kind === "action" && last === "action" && (phase !== batchPhase || (!!actor && batchActors.has(actor)));
+    if (last === "line" || (kind === "scene" && last === "action") || (kind === "action" && last !== "action") || again) {
       batch = step.turns;
+      batchActors.clear();
     }
     last = kind;
+    batchPhase = phase;
+    if (actor) batchActors.add(actor);
     return batch;
+  };
+  const addAction = (t: number, scene: Omit<SceneInfo, "t" | "phase" | "offset" | "lines">, speaker: string, text: string, bubble?: string) => {
+    const step = stepAt(t);
+    const offset = startBatch(step, "action", scene.participants[0]);
+    step.scenes.push({ ...scene, t, phase, offset, lines: [{ sceneId: scene.id, speaker, text, turn: offset, bubble }] });
+    step.turns = Math.max(step.turns, offset + 1);
   };
   const push = <T,>(map: Map<string, T[]>, key: string, item: T) => {
     const list = map.get(key) ?? [];
@@ -231,21 +247,44 @@ export function buildIndex(log: ParsedLog): RunIndex {
         break;
       case "action_resolved": {
         if (!event.actor) break;
-        const step = stepAt(event.t);
-        const offset = startBatch(step, "action");
-        const scene: SceneInfo = {
-          id: `action-${event.seq}`,
-          t: event.t,
-          participants: [event.actor],
-          lines: [{ sceneId: `action-${event.seq}`, speaker: event.actor, text: event.outcome, turn: offset }],
-          kind: "action",
-          visibility: "public",
-          phase,
-          offset,
-          attempt: event.attempt,
-        };
-        step.scenes.push(scene);
-        step.turns = Math.max(step.turns, offset + 1);
+        addAction(
+          event.t,
+          { id: `action-${event.seq}`, participants: [event.actor], kind: "action", visibility: "public", attempt: event.attempt },
+          event.actor,
+          event.outcome,
+        );
+        break;
+      }
+      case "tool_called": {
+        if (!event.actor) break;
+        const args = Object.entries(event.arguments)
+          .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
+          .join(", ");
+        const call = `${event.tool}(${args})`;
+        addAction(
+          event.t,
+          { id: `tool-${event.seq}`, participants: [event.actor], kind: "tool", visibility: event.visibility, call, failed: !event.ok },
+          event.actor,
+          event.result,
+          call,
+        );
+        break;
+      }
+      case "message_sent": {
+        const names = new Map(entities.map((entity) => [entity.id, entity.name]));
+        const to = event.channel ?? event.targets.map((id) => names.get(id) ?? id).join(", ");
+        addAction(
+          event.t,
+          {
+            id: `message-${event.seq}`,
+            participants: event.actor ? [event.actor] : [],
+            kind: "message",
+            visibility: event.visibility,
+            heading: `${event.sender} to ${to}`,
+          },
+          event.actor ?? event.sender,
+          event.text,
+        );
         break;
       }
       case "intervention":
@@ -441,6 +480,41 @@ export function colorOf(view: ViewHints, value: unknown): string | null {
   return typeof value === "string" ? (view.values[value]?.color ?? null) : null;
 }
 
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * Reads an ISO 8601 duration such as PT1H30M or P1DT2H.
+ *
+ * @param text The duration.
+ * @returns Its length in milliseconds, or null when it can't be read.
+ */
+export function parseDuration(text: string): number | null {
+  const match = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(text);
+  if (!match) return null;
+  const [days, hours, minutes, seconds] = match.slice(1).map((part) => Number(part ?? 0));
+  return (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000;
+}
+
+/**
+ * Returns the simulated time at the start of a step, when the run has a clock. The
+ * clock has no time zone, so its wall time is read and written as UTC.
+ *
+ * @param header The run header.
+ * @param t The step.
+ * @returns The time, such as "Tue 3 Mar, 14:00", or null without a clock.
+ */
+export function clockLabel(header: RunHeader, t: number): string | null {
+  if (!header.clock) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(header.clock.start);
+  const step = parseDuration(header.clock.step);
+  if (!match || step === null) return null;
+  const [year, month, day, hour, minute, second] = match.slice(1).map((part) => Number(part ?? 0));
+  const time = new Date(Date.UTC(year, month - 1, day, hour, minute, second) + step * t);
+  const clock = `${String(time.getUTCHours()).padStart(2, "0")}:${String(time.getUTCMinutes()).padStart(2, "0")}`;
+  return `${WEEKDAYS[time.getUTCDay()]} ${time.getUTCDate()} ${MONTHS[time.getUTCMonth()]}, ${clock}`;
+}
+
 /**
  * Reads the world's kind and size from the run header.
  *
@@ -611,7 +685,7 @@ export function sceneAt(index: RunIndex, time: number): SceneState {
     if (line) {
       const local = talkPhase * turns - slot;
       const opacity = smoothstep(0, 0.12, local) * (1 - smoothstep(0.88, 1, local));
-      bubbles.push({ agentId: line.speaker, key: `${line.sceneId}-${line.turn}`, text: line.text, opacity, progress: local });
+      bubbles.push({ agentId: line.speaker, key: `${line.sceneId}-${line.turn}`, text: line.bubble ?? line.text, opacity, progress: local });
       speaking.set(line.speaker, opacity);
       activeLines.push(line);
     }

@@ -3,7 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveLog, type LiveStatus } from "./log/live";
 import { fetchLog, LogError, parseLog, type ParsedLog } from "./log/load";
-import { buildIndex, eventSteps, sceneAt, type RunIndex } from "./model";
+import { buildIndex, clockLabel, eventSteps, sceneAt, type RunIndex } from "./model";
 
 const CLEAN = new URLSearchParams(window.location.search).has("clean");
 import { CameraOffset } from "./scene/CameraOffset";
@@ -275,7 +275,13 @@ function Run({ index, live }: RunProps) {
       <Transcript index={view} scene={scene}>
         {followed && <Inspector index={view} agent={followed} time={playback.time} onClose={() => setFollowId(null)} />}
       </Transcript>
-      <Timeline playback={playback} duration={index.duration} marks={marks} onScrub={() => setFollowing(false)} />
+      <Timeline
+        playback={playback}
+        duration={index.duration}
+        marks={marks}
+        onScrub={() => setFollowing(false)}
+        clock={(step) => clockLabel(index.header, step)}
+      />
     </div>
   );
 }

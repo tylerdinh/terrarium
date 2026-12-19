@@ -97,7 +97,7 @@ class GameMaster:
         """Runs one timestep: choose who takes part, then run every phase in order.
 
         A phase that commits makes its memories and state changes visible to the phases
-        after it in the same step.
+        after it in the same step. Phases that aren't due this step are skipped.
 
         Returns:
             The step record the phases filled in.
@@ -106,6 +106,8 @@ class GameMaster:
         for phase in self.phases:
             if self.finished:
                 break
+            if not phase.due(context):
+                continue
             if phase.announce:
                 context.log.emit(PhaseStarted, name=phase.name)
             phase.run(self, record, context)

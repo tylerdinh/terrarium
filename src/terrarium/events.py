@@ -3,7 +3,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema
 
-SCHEMA_VERSION = "0.3.0"
+SCHEMA_VERSION = "0.4.0"
 
 
 class Record(BaseModel):
@@ -22,6 +22,11 @@ class EntitySpec(Record):
     state: dict[str, Any] = Field(default_factory=dict)
 
 
+class ClockSpec(Record):
+    start: str
+    step: str
+
+
 class RunHeader(Record):
     type: Literal["run_header"] = "run_header"
     schema_version: str = SCHEMA_VERSION
@@ -34,6 +39,7 @@ class RunHeader(Record):
     world: WorldSpec
     view: dict[str, Any] = Field(default_factory=dict)
     parent: dict[str, Any] | None = None
+    clock: ClockSpec | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Event(Record):
@@ -99,6 +105,12 @@ class SceneEnded(Event):
     turns: int
 
 
+class TurnPassed(Event):
+    type: Literal["turn_passed"] = "turn_passed"
+    scene_id: str
+    turn: int
+
+
 class ProbeAnswered(Event):
     type: Literal["probe_answered"] = "probe_answered"
     probe: str
@@ -153,6 +165,23 @@ class Announced(Event):
     text: str
 
 
+class ToolCalled(Event):
+    type: Literal["tool_called"] = "tool_called"
+    tool: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    result: str
+    ok: bool
+    visibility: Literal["public", "private"] = "private"
+
+
+class MessageSent(Event):
+    type: Literal["message_sent"] = "message_sent"
+    channel: str | None = None
+    sender: str
+    text: str
+    visibility: Literal["public", "private"] = "public"
+
+
 class GameEnded(Event):
     type: Literal["game_ended"] = "game_ended"
     winner: str
@@ -196,11 +225,11 @@ class RunEnded(Event):
 
 
 AnyEvent = Annotated[
-    StepStarted | StepEnded | EntitySpawned | Placed | Moved | Encounter | PhaseStarted | SceneStarted | Utterance | SceneEnded | ProbeAnswered | StateChanged | MemoryWritten | ActionResolved | InterventionApplied | EntityRemoved | Told | Announced | GameEnded | SnapshotTaken | ModelCall | RunEnded,
+    StepStarted | StepEnded | EntitySpawned | Placed | Moved | Encounter | PhaseStarted | SceneStarted | Utterance | SceneEnded | TurnPassed | ProbeAnswered | StateChanged | MemoryWritten | ActionResolved | InterventionApplied | EntityRemoved | Told | Announced | ToolCalled | MessageSent | GameEnded | SnapshotTaken | ModelCall | RunEnded,
     Field(discriminator="type"),
 ]
 LogRecord = Annotated[
-    RunHeader | StepStarted | StepEnded | EntitySpawned | Placed | Moved | Encounter | PhaseStarted | SceneStarted | Utterance | SceneEnded | ProbeAnswered | StateChanged | MemoryWritten | ActionResolved | InterventionApplied | EntityRemoved | Told | Announced | GameEnded | SnapshotTaken | ModelCall | RunEnded,
+    RunHeader | StepStarted | StepEnded | EntitySpawned | Placed | Moved | Encounter | PhaseStarted | SceneStarted | Utterance | SceneEnded | TurnPassed | ProbeAnswered | StateChanged | MemoryWritten | ActionResolved | InterventionApplied | EntityRemoved | Told | Announced | ToolCalled | MessageSent | GameEnded | SnapshotTaken | ModelCall | RunEnded,
     Field(discriminator="type"),
 ]
 LOG_RECORD = TypeAdapter(LogRecord)

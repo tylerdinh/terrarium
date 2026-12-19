@@ -26,7 +26,13 @@ class StepRecord:
 class Phase:
     name = "phase"
 
-    def __init__(self, announce: bool = False, commit: bool = False, name: str | None = None):
+    def __init__(
+        self,
+        announce: bool = False,
+        commit: bool = False,
+        name: str | None = None,
+        when: Callable[[StepContext], bool] | None = None,
+    ):
         """Creates one stage of a step.
 
         Args:
@@ -34,11 +40,18 @@ class Phase:
             commit: Commit memories and pending state changes when the phase ends, so later
                 phases in the same step see its results.
             name: Overrides the phase's display name.
+            when: Decides from the step context whether the phase runs this step, such as
+                only at 9:00 on the clock; it runs every step by default.
         """
         self.announce = announce
         self.commit = commit
+        self.when = when
         if name is not None:
             self.name = name
+
+    def due(self, context: StepContext) -> bool:
+        """Returns whether the phase runs in the current step."""
+        return self.when is None or self.when(context)
 
     def run(self, gm: GameMaster, step: StepRecord, context: StepContext) -> None:
         """Does the phase's work. Phases read and add to the step record, and use the scheduler for model calls."""
@@ -67,7 +80,7 @@ class Meet(Phase):
 
         Args:
             conversations: The conversation protocol; the Game Master's by default.
-            **options: Phase options: announce, commit, name.
+            **options: Phase options: announce, commit, name, when.
         """
         super().__init__(**options)
         self.conversations = conversations
@@ -112,7 +125,7 @@ class Rules(Phase):
 
         Args:
             run: The rule code.
-            **options: Phase options: announce, commit, name.
+            **options: Phase options: announce, commit, name, when.
         """
         super().__init__(**options)
         self.rule = run
@@ -149,7 +162,7 @@ class Whisper(Phase):
             call_to_action: The question each entity answers when choosing a partner.
             nobody: The option for choosing no one.
             eligible: Decides who may whisper; every active entity taking part by default.
-            **options: Phase options: announce, commit, name.
+            **options: Phase options: announce, commit, name, when.
         """
         super().__init__(**options)
         self.rounds = rounds

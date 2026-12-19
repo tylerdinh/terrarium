@@ -53,6 +53,8 @@ class Generate:
     kind: Literal["generate"] = "generate"
     owner: str = ""
     usage: Usage | None = None
+    json_schema: dict[str, Any] | None = None
+    decline: str | None = None
 
     def interpret(self, raw: str) -> Any:
         """Turns raw model text into this request's value.

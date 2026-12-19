@@ -10,6 +10,7 @@ export type TerrariumLogRecord =
   | SceneStarted
   | Utterance
   | SceneEnded
+  | TurnPassed
   | ProbeAnswered
   | StateChanged
   | MemoryWritten
@@ -18,6 +19,8 @@ export type TerrariumLogRecord =
   | EntityRemoved
   | Told
   | Announced
+  | ToolCalled
+  | MessageSent
   | GameEnded
   | SnapshotTaken
   | ModelCall
@@ -41,12 +44,17 @@ export interface RunHeader {
   parent: {
     [k: string]: unknown;
   } | null;
+  clock?: ClockSpec | null;
 }
 export interface WorldSpec {
   kind: "well_mixed" | "grid" | "network" | "text";
   layout: {
     [k: string]: unknown;
   };
+}
+export interface ClockSpec {
+  start: string;
+  step: string;
 }
 export interface StepStarted {
   seq: number;
@@ -144,6 +152,15 @@ export interface SceneEnded {
   scene_id: string;
   turns: number;
 }
+export interface TurnPassed {
+  seq: number;
+  t: number;
+  actor: string | null;
+  targets: string[];
+  type: "turn_passed";
+  scene_id: string;
+  turn: number;
+}
 export interface ProbeAnswered {
   seq: number;
   t: number;
@@ -221,6 +238,31 @@ export interface Announced {
   targets: string[];
   type: "announced";
   text: string;
+}
+export interface ToolCalled {
+  seq: number;
+  t: number;
+  actor: string | null;
+  targets: string[];
+  type: "tool_called";
+  tool: string;
+  arguments: {
+    [k: string]: unknown;
+  };
+  result: string;
+  ok: boolean;
+  visibility: "public" | "private";
+}
+export interface MessageSent {
+  seq: number;
+  t: number;
+  actor: string | null;
+  targets: string[];
+  type: "message_sent";
+  channel: string | null;
+  sender: string;
+  text: string;
+  visibility: "public" | "private";
 }
 export interface GameEnded {
   seq: number;
