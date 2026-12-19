@@ -1,0 +1,47 @@
+# Glossary
+
+**Run.** One simulation of a scenario with one seed and one set of parameters. A run writes one event log.
+
+**Scenario.** The definition of a study: its parameters, the entities it creates, the Game Master's rules, and display hints for the viewer. Registered by name and started with `terrarium run <name>`.
+
+**Entity.** An agent in the simulation. It has an id, a display name, a persona, named state variables, a list of components and exactly one decider.
+
+**Component.** A part of an entity's mind. Before each decision it may contribute context; afterwards it may react; at the end of the step it commits what it buffered. Examples: Persona, RecentMemory, MemoryStream, Reflection, StatePrompt.
+
+**Decider.** The one component that makes an entity's decision from the other components' context. The default asks the model with a system message and a user message.
+
+**Action request.** A decision an entity is asked to make (an `ActionSpec`): free text, a choice from options, yes or no, or a number.
+
+**Model request.** One call to the model as a data object: generate, choose, score or embed, with a parser, a fallback and a seed. Components never call the model directly; they yield model requests.
+
+**Routine.** A Python generator that yields model requests and receives their answers. Every piece of cognition is a routine, so the scheduler can batch requests across entities.
+
+**Scheduler.** Advances every routine in lockstep, sends all pending requests to the backend in one batch per round, and answers them in a fixed order.
+
+**Backend.** What answers model requests: the deterministic fake backend, or a local Hugging Face model.
+
+**Game Master.** The world's rules, built from parts: who takes part each step, the space, conversations, free actions and their resolver, probes, update rules and interventions. World facts are changed only by code.
+
+**Space.** Where entities are and who can meet whom: a grid, a social network, a well-mixed population, or a text-only world.
+
+**Encounter.** A group of entities the space brings together in a step.
+
+**Scene.** One conversation among the members of an encounter. All scenes in a step advance turn by turn together.
+
+**Resolver.** Turns a free-text attempt into what actually happens. The narrator resolver asks the model.
+
+**Probe.** A structured question that measures what an entity thinks, asked after conversations or once per step.
+
+**Update rule.** Turns probe results into state changes. Changes apply at the end of the step and are visible from the next one.
+
+**Intervention.** An action on the world that runs on a schedule at the end of a step, such as an announcement or removing entities.
+
+**Memory record.** One entry in an entity's memory stream: kind, text, creation time, last access, importance and links to the records it came from.
+
+**Reflection.** A memory record written by the Reflection component once enough importance has accumulated. It cites the records it was based on.
+
+**Event.** One record in the event log, with a sequence number and a timestep. The log is the only contract between the engine and the viewer.
+
+**Snapshot.** The full state of a run after a step, saved so the run can resume or branch from it.
+
+**Branch.** A new run started from another run's snapshot, usually with changed parameters. Its header names the parent run and step.

@@ -1,0 +1,541 @@
+import type { LogEvent, ParsedLog } from "../log/load";
+import type { RunHeader } from "../log/types";
+
+export type Vec3 = [number, number, number];
+
+export interface EntityInfo {
+  id: string;
+  name: string;
+  persona: Record<string, unknown>;
+  index: number;
+}
+
+export interface LineInfo {
+  sceneId: string;
+  speaker: string;
+  text: string;
+  turn: number;
+}
+
+export interface SceneInfo {
+  id: string;
+  t: number;
+  participants: string[];
+  lines: LineInfo[];
+  attempt?: string;
+}
+
+export interface NoticeInfo {
+  name: string;
+  detail: string;
+  targets: string[];
+}
+
+export interface StepInfo {
+  t: number;
+  scenes: SceneInfo[];
+  turns: number;
+  notices: NoticeInfo[];
+}
+
+export interface ViewValue {
+  label: string;
+  color: string;
+}
+
+export interface ViewHints {
+  colorBy: string | null;
+  values: Record<string, ViewValue>;
+}
+
+export interface StateChangeInfo {
+  t: number;
+  variable: string;
+  old: unknown;
+  value: unknown;
+  cause: string;
+}
+
+export interface ProbeInfo {
+  t: number;
+  probe: string;
+  answer: unknown;
+  value: unknown;
+  partners: string[];
+}
+
+export interface MemoryInfo {
+  t: number;
+  id: number;
+  kind: string;
+  text: string;
+  importance: number;
+  evidence: number[];
+}
+
+export type StateMap = Map<string, Record<string, unknown>>;
+
+export interface WorldInfo {
+  kind: RunHeader["world"]["kind"];
+  width: number;
+  height: number;
+  extent: number;
+  edges: [string, string][];
+}
+
+export interface RunIndex {
+  header: RunHeader;
+  world: WorldInfo;
+  entities: EntityInfo[];
+  steps: StepInfo[];
+  duration: number;
+  before: Map<string, Vec3>[];
+  after: Map<string, Vec3>[];
+  view: ViewHints;
+  initialState: StateMap;
+  stateAfter: StateMap[];
+  changes: Map<string, StateChangeInfo[]>;
+  probes: Map<string, ProbeInfo[]>;
+  memories: Map<string, MemoryInfo[]>;
+  removedAt: Map<string, number>;
+}
+
+export const TILE = 1.5;
+const MOVE_WINDOW = 0.3;
+
+export interface AgentView {
+  id: string;
+  name: string;
+  position: Vec3;
+  home: Vec3;
+  talking: number;
+  speaking: number;
+  walking: number;
+  color: string | null;
+  state: Record<string, unknown>;
+}
+
+export interface BubbleView {
+  agentId: string;
+  text: string;
+  opacity: number;
+}
+
+export interface LinkView {
+  from: string;
+  to: string;
+  strength: number;
+}
+
+export interface SceneState {
+  time: number;
+  t: number;
+  phase: number;
+  talkPhase: number;
+  agents: AgentView[];
+  bubbles: BubbleView[];
+  links: LinkView[];
+  step: StepInfo | null;
+  activeLines: LineInfo[];
+}
+
+/**
+ * Builds the lookup structures the scene needs from a parsed log.
+ *
+ * @param log The parsed log.
+ * @returns Entities in spawn order and, for every step, its conversations.
+ */
+export function buildIndex(log: ParsedLog): RunIndex {
+  const world = worldInfo(log.header);
+  const entities: EntityInfo[] = [];
+  const current = new Map<string, Vec3>();
+  const before: Map<string, Vec3>[] = [];
+  const after: Map<string, Vec3>[] = [];
+  const state: StateMap = new Map();
+  const initialState: StateMap = new Map();
+  const stateAfter: StateMap[] = [];
+  const changes = new Map<string, StateChangeInfo[]>();
+  const probes = new Map<string, ProbeInfo[]>();
+  const memories = new Map<string, MemoryInfo[]>();
+  const removedAt = new Map<string, number>();
+  const push = <T,>(map: Map<string, T[]>, key: string, item: T) => {
+    const list = map.get(key) ?? [];
+    list.push(item);
+    map.set(key, list);
+  };
+  const steps: StepInfo[] = [];
+  const scenes = new Map<string, SceneInfo>();
+  const stepAt = (t: number): StepInfo => {
+    while (steps.length <= t) steps.push({ t: steps.length, scenes: [], turns: 0, notices: [] });
+    return steps[t];
+  };
+  log.events.forEach((event: LogEvent) => {
+    switch (event.type) {
+      case "entity_spawned":
+        entities.push({ id: event.entity.id, name: event.entity.name, persona: event.entity.persona, index: entities.length });
+        state.set(event.entity.id, { ...event.entity.state });
+        initialState.set(event.entity.id, { ...event.entity.state });
+        break;
+      case "state_changed":
+        if (!event.actor) break;
+        state.set(event.actor, { ...(state.get(event.actor) ?? {}), [event.variable]: event.new });
+        push(changes, event.actor, { t: event.t, variable: event.variable, old: event.old, value: event.new, cause: event.cause });
+        break;
+      case "action_resolved": {
+        if (!event.actor) break;
+        const scene: SceneInfo = {
+          id: `action-${event.seq}`,
+          t: event.t,
+          participants: [event.actor],
+          lines: [{ sceneId: `action-${event.seq}`, speaker: event.actor, text: event.outcome, turn: 0 }],
+          attempt: event.attempt,
+        };
+        const step = stepAt(event.t);
+        step.scenes.push(scene);
+        step.turns = Math.max(step.turns, 1);
+        break;
+      }
+      case "intervention":
+        stepAt(event.t).notices.push({ name: event.name, detail: event.detail, targets: event.targets });
+        break;
+      case "entity_removed":
+        if (event.actor) removedAt.set(event.actor, event.t);
+        break;
+      case "memory_written":
+        if (!event.actor) break;
+        push(memories, event.actor, {
+          t: event.t,
+          id: event.memory_id,
+          kind: event.kind,
+          text: event.text,
+          importance: event.importance,
+          evidence: event.evidence,
+        });
+        break;
+      case "probe_answered":
+        if (!event.actor) break;
+        push(probes, event.actor, { t: event.t, probe: event.probe, answer: event.answer, value: event.value, partners: event.targets });
+        break;
+      case "placed":
+      case "moved":
+        if (event.actor) current.set(event.actor, tileToWorld(world, event.position));
+        break;
+      case "step_started":
+        stepAt(event.t);
+        before[event.t] = new Map(current);
+        break;
+      case "step_ended":
+        after[event.t] = new Map(current);
+        stateAfter[event.t] = new Map(state);
+        break;
+      case "scene_started": {
+        const scene: SceneInfo = { id: event.scene_id, t: event.t, participants: event.targets, lines: [] };
+        scenes.set(scene.id, scene);
+        stepAt(event.t).scenes.push(scene);
+        break;
+      }
+      case "utterance": {
+        const scene = scenes.get(event.scene_id);
+        if (!scene || !event.actor) break;
+        scene.lines.push({ sceneId: scene.id, speaker: event.actor, text: event.text, turn: scene.lines.length });
+        const step = stepAt(event.t);
+        step.turns = Math.max(step.turns, scene.lines.length);
+        break;
+      }
+      default:
+        break;
+    }
+  });
+  if (world.kind === "network") {
+    const layout = networkLayout(log.header, entities.length);
+    entities.forEach((entity) => current.set(entity.id, layout.get(entity.id) ?? [0, 0, 0]));
+    world.extent = Math.max(...[...layout.values()].map((p) => Math.hypot(p[0], p[1], p[2])), 3) + 2;
+  } else if (world.kind !== "grid") {
+    const ring = ringLayout(entities.length);
+    entities.forEach((entity) => current.set(entity.id, ring[entity.index]));
+    world.extent = Math.max(...ring.map(([x, , z]) => Math.hypot(x, z)), 3) + 2;
+  }
+  steps.forEach((step) => {
+    stateAfter[step.t] ??= new Map(state);
+    before[step.t] ??= new Map(current);
+    after[step.t] ??= new Map(current);
+    if (world.kind !== "grid") {
+      before[step.t] = new Map(current);
+      after[step.t] = new Map(current);
+    }
+  });
+  return {
+    header: log.header,
+    world,
+    entities,
+    steps,
+    duration: Math.max(steps.length, 1),
+    before,
+    after,
+    view: viewHints(log.header),
+    initialState,
+    stateAfter,
+    changes,
+    probes,
+    memories,
+    removedAt,
+  };
+}
+
+/**
+ * Reads the scenario's display hints from the run header.
+ *
+ * @param header The run header.
+ * @returns Which state variable colors agents, and the label and color of each value.
+ */
+export function viewHints(header: RunHeader): ViewHints {
+  const view = header.view as { color_by?: string; values?: Record<string, ViewValue> };
+  return { colorBy: view.color_by ?? null, values: view.values ?? {} };
+}
+
+/**
+ * Returns every entity's state at the start of a step.
+ *
+ * @param index The run index.
+ * @param t The step.
+ * @returns State by entity id.
+ */
+export function stateBefore(index: RunIndex, t: number): StateMap {
+  return t > 0 ? (index.stateAfter[t - 1] ?? index.initialState) : index.initialState;
+}
+
+/**
+ * Mixes two hex colors.
+ *
+ * @param a The first color, as #rrggbb.
+ * @param b The second color, as #rrggbb.
+ * @param k How much of the second color, from 0 to 1.
+ * @returns The mixed color as #rrggbb.
+ */
+export function mixColor(a: string, b: string, k: number): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  const parts = [0, 1, 2].map((i) => Math.round(channel(a, i) + (channel(b, i) - channel(a, i)) * k));
+  return "#" + parts.map((part) => part.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Returns the display color of a state value, or null when the scenario gives none.
+ *
+ * @param view The display hints.
+ * @param value The state value.
+ * @returns The color.
+ */
+export function colorOf(view: ViewHints, value: unknown): string | null {
+  return typeof value === "string" ? (view.values[value]?.color ?? null) : null;
+}
+
+/**
+ * Reads the world's kind and size from the run header.
+ *
+ * @param header The run header.
+ * @returns The world's kind, grid size and how far it extends from the center.
+ */
+export function worldInfo(header: RunHeader): WorldInfo {
+  const layout = header.world.layout as { width?: number; height?: number; edges?: [string, string][] };
+  const width = layout.width ?? 0;
+  const height = layout.height ?? 0;
+  const extent = header.world.kind === "grid" ? (Math.max(width, height) * TILE) / 2 : 0;
+  return { kind: header.world.kind, width, height, extent, edges: layout.edges ?? [] };
+}
+
+/**
+ * Scales the engine's stored network layout to world units, centered on the origin.
+ *
+ * @param header The run header, whose layout holds positions in the unit ball.
+ * @param count Number of nodes, which sets the scale.
+ * @returns Node id to world position.
+ */
+export function networkLayout(header: RunHeader, count: number): Map<string, Vec3> {
+  const positions = (header.world.layout as { positions?: Record<string, number[]> }).positions ?? {};
+  const scale = Math.max(4, Math.sqrt(count) * 1.4);
+  return new Map(
+    Object.entries(positions).map(([id, [x, y, z]]) => [id, [x * scale, y * scale, z * scale] as Vec3]),
+  );
+}
+
+/**
+ * Converts a grid tile to the center of that tile in world coordinates.
+ *
+ * @param world The world's size.
+ * @param tile The tile as [row, column].
+ * @returns The tile center on the floor.
+ */
+export function tileToWorld(world: WorldInfo, tile: number[]): Vec3 {
+  const [row, col] = tile;
+  return [(col - (world.width - 1) / 2) * TILE, 0, (row - (world.height - 1) / 2) * TILE];
+}
+
+/**
+ * Eases a 0-to-1 progress value in and out.
+ *
+ * @param x The linear progress.
+ * @returns The eased progress.
+ */
+export function easeInOut(x: number): number {
+  const k = Math.min(1, Math.max(0, x));
+  return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+}
+
+/**
+ * Linearly interpolates between two points.
+ *
+ * @param a The start.
+ * @param b The end.
+ * @param k How far along, from 0 to 1.
+ * @returns The point between.
+ */
+function lerp3(a: Vec3, b: Vec3, k: number): Vec3 {
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+}
+
+/**
+ * Returns a smooth 0-to-1 ramp between two edges.
+ *
+ * @param edge0 Where the ramp starts.
+ * @param edge1 Where the ramp ends.
+ * @param x The input.
+ * @returns 0 before edge0, 1 after edge1, and an eased value between.
+ */
+export function smoothstep(edge0: number, edge1: number, x: number): number {
+  const k = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return k * k * (3 - 2 * k);
+}
+
+/**
+ * Returns the fixed home position of every entity on a ring.
+ *
+ * @param count Number of entities.
+ * @returns One position per entity index.
+ */
+export function ringLayout(count: number): Vec3[] {
+  const radius = Math.max(4.5, count * 0.95);
+  return Array.from({ length: count }, (_, i) => {
+    const angle = (i / Math.max(count, 1)) * Math.PI * 2 - Math.PI / 2;
+    return [Math.cos(angle) * radius, 0, Math.sin(angle) * radius];
+  });
+}
+
+/**
+ * Computes everything the 3D scene shows at a moment. It is a pure function of the
+ * index and the time, so playing, scrubbing and seeking always agree.
+ *
+ * Step t covers time [t, t + 1). In grid worlds the first part of the step is spent
+ * walking from the old tile to the new one. The rest of the step is shared evenly by
+ * conversation turns, so turn i of n is shown during the i-th of n equal slots.
+ *
+ * @param index The run index.
+ * @param time Continuous time in steps, from 0 to the run's duration.
+ * @returns The scene at that time.
+ */
+export function sceneAt(index: RunIndex, time: number): SceneState {
+  const clamped = Math.min(Math.max(time, 0), index.duration - 1e-6);
+  const t = Math.floor(clamped);
+  const phase = clamped - t;
+  const step = index.steps[t] ?? null;
+  const moveWindow = index.world.kind === "grid" ? MOVE_WINDOW : 0;
+  const walk = moveWindow > 0 ? easeInOut(phase / moveWindow) : 1;
+  const talkPhase = phase < moveWindow ? -1 : (phase - moveWindow) / (1 - moveWindow);
+  const before = index.before[t] ?? new Map<string, Vec3>();
+  const after = index.after[t] ?? before;
+  const homes = new Map<string, Vec3>(
+    index.entities.map((entity) => {
+      const from = before.get(entity.id) ?? after.get(entity.id) ?? [0, 0, 0];
+      const to = after.get(entity.id) ?? from;
+      return [entity.id, lerp3(from, to, walk)];
+    }),
+  );
+  const walking = new Map<string, number>(
+    index.entities.map((entity) => {
+      const from = before.get(entity.id);
+      const to = after.get(entity.id);
+      const moving = from && to && (from[0] !== to[0] || from[2] !== to[2]);
+      return [entity.id, moving && phase < moveWindow ? Math.sin(Math.PI * walk) : 0];
+    }),
+  );
+  const startState = stateBefore(index, t);
+  const endState = index.stateAfter[t] ?? startState;
+  const recolor = smoothstep(0.9, 1, phase);
+  const envelope = talkPhase < 0 ? 0 : smoothstep(0, 0.12, talkPhase) * (1 - smoothstep(0.88, 1, talkPhase));
+  const partnerCenter = new Map<string, Vec3>();
+  const bubbles: BubbleView[] = [];
+  const links: LinkView[] = [];
+  const activeLines: LineInfo[] = [];
+  const speaking = new Map<string, number>();
+  const byId = new Map(index.entities.map((entity) => [entity.id, entity]));
+
+  for (const scene of step?.scenes ?? []) {
+    const members = scene.participants.map((id) => byId.get(id)).filter((e): e is EntityInfo => !!e);
+    if (members.length === 0) continue;
+    const center: Vec3 = [0, 0, 0];
+    members.forEach((member) => {
+      const home = homes.get(member.id) ?? [0, 0, 0];
+      center[0] += home[0] / members.length;
+      center[2] += home[2] / members.length;
+    });
+    members.forEach((member) => partnerCenter.set(member.id, center));
+    for (let i = 0; i < members.length; i++) {
+      for (let j = i + 1; j < members.length; j++) {
+        links.push({ from: members[i].id, to: members[j].id, strength: envelope });
+      }
+    }
+    if (talkPhase < 0) continue;
+    const turns = Math.max(step?.turns ?? 0, 1);
+    const slot = Math.floor(talkPhase * turns);
+    const line = scene.lines.find((candidate) => candidate.turn === slot);
+    if (line) {
+      const local = talkPhase * turns - slot;
+      const opacity = smoothstep(0, 0.12, local) * (1 - smoothstep(0.88, 1, local));
+      bubbles.push({ agentId: line.speaker, text: line.text, opacity });
+      speaking.set(line.speaker, opacity);
+      activeLines.push(line);
+    }
+  }
+
+  const present = index.entities.filter((entity) => {
+    const removed = index.removedAt.get(entity.id);
+    return removed === undefined || removed > t || (removed === t && phase < 0.9);
+  });
+  const agents: AgentView[] = present.map((entity) => {
+    const home = homes.get(entity.id) ?? [0, 0, 0];
+    const center = partnerCenter.get(entity.id);
+    const pull = center ? (index.world.kind === "grid" ? 0.2 : 0.35) * envelope : 0;
+    const position: Vec3 = center
+      ? [home[0] + (center[0] - home[0]) * pull, 0, home[2] + (center[2] - home[2]) * pull]
+      : home;
+    return {
+      id: entity.id,
+      name: entity.name,
+      position,
+      home,
+      talking: center ? envelope : 0,
+      speaking: speaking.get(entity.id) ?? 0,
+      walking: walking.get(entity.id) ?? 0,
+      color: agentColor(index.view, startState.get(entity.id), endState.get(entity.id), recolor),
+      state: (recolor < 0.5 ? startState.get(entity.id) : endState.get(entity.id)) ?? {},
+    };
+  });
+
+  return { time: clamped, t, phase, talkPhase, agents, bubbles, links, step, activeLines };
+}
+
+/**
+ * Returns an agent's color while its state may be changing at the end of a step.
+ *
+ * @param view The display hints.
+ * @param from The agent's state at the start of the step.
+ * @param to The agent's state at the end of the step.
+ * @param k How far the change has progressed, from 0 to 1.
+ * @returns The color, or null when the scenario doesn't color agents.
+ */
+function agentColor(view: ViewHints, from: Record<string, unknown> | undefined, to: Record<string, unknown> | undefined, k: number): string | null {
+  if (!view.colorBy) return null;
+  const start = colorOf(view, from?.[view.colorBy]);
+  const end = colorOf(view, to?.[view.colorBy]) ?? start;
+  if (!start || !end) return start ?? end;
+  return k <= 0 ? start : mixColor(start, end, k);
+}

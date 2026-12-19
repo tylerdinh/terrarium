@@ -1,0 +1,1161 @@
+{
+  "$defs": {
+    "ActionResolved": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "action_resolved",
+          "default": "action_resolved",
+          "type": "string"
+        },
+        "attempt": {
+          "type": "string"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "resolver": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "attempt",
+        "outcome",
+        "resolver"
+      ],
+      "title": "ActionResolved",
+      "type": "object"
+    },
+    "Encounter": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "encounter",
+          "default": "encounter",
+          "type": "string"
+        },
+        "distance": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "distance"
+      ],
+      "title": "Encounter",
+      "type": "object"
+    },
+    "EntityRemoved": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "entity_removed",
+          "default": "entity_removed",
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "reason"
+      ],
+      "title": "EntityRemoved",
+      "type": "object"
+    },
+    "EntitySpawned": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "entity_spawned",
+          "default": "entity_spawned",
+          "type": "string"
+        },
+        "entity": {
+          "$ref": "#/$defs/EntitySpec"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "entity"
+      ],
+      "title": "EntitySpawned",
+      "type": "object"
+    },
+    "EntitySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "persona": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "state": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "persona",
+        "state"
+      ],
+      "title": "EntitySpec",
+      "type": "object"
+    },
+    "InterventionApplied": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "intervention",
+          "default": "intervention",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "name",
+        "detail"
+      ],
+      "title": "InterventionApplied",
+      "type": "object"
+    },
+    "MemoryWritten": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "memory_written",
+          "default": "memory_written",
+          "type": "string"
+        },
+        "memory_id": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "importance": {
+          "type": "number"
+        },
+        "evidence": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "memory_id",
+        "kind",
+        "text",
+        "importance",
+        "evidence"
+      ],
+      "title": "MemoryWritten",
+      "type": "object"
+    },
+    "ModelCall": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "model_call",
+          "default": "model_call",
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "generate",
+            "choose",
+            "score",
+            "embed"
+          ],
+          "type": "string"
+        },
+        "messages": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "options": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "raw": {
+          "default": null
+        },
+        "value": {
+          "default": null
+        },
+        "attempts": {
+          "type": "integer"
+        },
+        "fallback": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "purpose",
+        "kind",
+        "messages",
+        "options",
+        "raw",
+        "value",
+        "attempts",
+        "fallback"
+      ],
+      "title": "ModelCall",
+      "type": "object"
+    },
+    "Moved": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "moved",
+          "default": "moved",
+          "type": "string"
+        },
+        "choice": {
+          "type": "string"
+        },
+        "origin": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "position": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "blocked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "choice",
+        "origin",
+        "position",
+        "blocked"
+      ],
+      "title": "Moved",
+      "type": "object"
+    },
+    "Placed": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "placed",
+          "default": "placed",
+          "type": "string"
+        },
+        "position": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "position"
+      ],
+      "title": "Placed",
+      "type": "object"
+    },
+    "ProbeAnswered": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "probe_answered",
+          "default": "probe_answered",
+          "type": "string"
+        },
+        "probe": {
+          "type": "string"
+        },
+        "answer": {},
+        "value": {},
+        "scene_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "probe",
+        "answer",
+        "value",
+        "scene_id"
+      ],
+      "title": "ProbeAnswered",
+      "type": "object"
+    },
+    "RunEnded": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "run_ended",
+          "default": "run_ended",
+          "type": "string"
+        },
+        "steps_completed": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "steps_completed"
+      ],
+      "title": "RunEnded",
+      "type": "object"
+    },
+    "RunHeader": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "run_header",
+          "default": "run_header",
+          "type": "string"
+        },
+        "schema_version": {
+          "default": "0.1.0",
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "steps": {
+          "type": "integer"
+        },
+        "backend": {
+          "type": "string"
+        },
+        "config": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "world": {
+          "$ref": "#/$defs/WorldSpec"
+        },
+        "view": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type",
+        "schema_version",
+        "run_id",
+        "scenario",
+        "seed",
+        "steps",
+        "backend",
+        "config",
+        "world",
+        "view",
+        "parent"
+      ],
+      "title": "RunHeader",
+      "type": "object"
+    },
+    "SceneEnded": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "scene_ended",
+          "default": "scene_ended",
+          "type": "string"
+        },
+        "scene_id": {
+          "type": "string"
+        },
+        "turns": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "scene_id",
+        "turns"
+      ],
+      "title": "SceneEnded",
+      "type": "object"
+    },
+    "SceneStarted": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "scene_started",
+          "default": "scene_started",
+          "type": "string"
+        },
+        "scene_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "scene_id",
+        "kind"
+      ],
+      "title": "SceneStarted",
+      "type": "object"
+    },
+    "SnapshotTaken": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "snapshot",
+          "default": "snapshot",
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "file"
+      ],
+      "title": "SnapshotTaken",
+      "type": "object"
+    },
+    "StateChanged": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "state_changed",
+          "default": "state_changed",
+          "type": "string"
+        },
+        "variable": {
+          "type": "string"
+        },
+        "old": {},
+        "new": {},
+        "cause": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "variable",
+        "old",
+        "new",
+        "cause"
+      ],
+      "title": "StateChanged",
+      "type": "object"
+    },
+    "StepEnded": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "step_ended",
+          "default": "step_ended",
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type"
+      ],
+      "title": "StepEnded",
+      "type": "object"
+    },
+    "StepStarted": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "step_started",
+          "default": "step_started",
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type"
+      ],
+      "title": "StepStarted",
+      "type": "object"
+    },
+    "Utterance": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "utterance",
+          "default": "utterance",
+          "type": "string"
+        },
+        "scene_id": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "actor",
+        "targets",
+        "type",
+        "scene_id",
+        "turn",
+        "text"
+      ],
+      "title": "Utterance",
+      "type": "object"
+    },
+    "WorldSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "well_mixed",
+            "grid",
+            "network",
+            "text"
+          ],
+          "type": "string"
+        },
+        "layout": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "layout"
+      ],
+      "title": "WorldSpec",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "action_resolved": "#/$defs/ActionResolved",
+      "encounter": "#/$defs/Encounter",
+      "entity_removed": "#/$defs/EntityRemoved",
+      "entity_spawned": "#/$defs/EntitySpawned",
+      "intervention": "#/$defs/InterventionApplied",
+      "memory_written": "#/$defs/MemoryWritten",
+      "model_call": "#/$defs/ModelCall",
+      "moved": "#/$defs/Moved",
+      "placed": "#/$defs/Placed",
+      "probe_answered": "#/$defs/ProbeAnswered",
+      "run_ended": "#/$defs/RunEnded",
+      "run_header": "#/$defs/RunHeader",
+      "scene_ended": "#/$defs/SceneEnded",
+      "scene_started": "#/$defs/SceneStarted",
+      "snapshot": "#/$defs/SnapshotTaken",
+      "state_changed": "#/$defs/StateChanged",
+      "step_ended": "#/$defs/StepEnded",
+      "step_started": "#/$defs/StepStarted",
+      "utterance": "#/$defs/Utterance"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/RunHeader"
+    },
+    {
+      "$ref": "#/$defs/StepStarted"
+    },
+    {
+      "$ref": "#/$defs/StepEnded"
+    },
+    {
+      "$ref": "#/$defs/EntitySpawned"
+    },
+    {
+      "$ref": "#/$defs/Placed"
+    },
+    {
+      "$ref": "#/$defs/Moved"
+    },
+    {
+      "$ref": "#/$defs/Encounter"
+    },
+    {
+      "$ref": "#/$defs/SceneStarted"
+    },
+    {
+      "$ref": "#/$defs/Utterance"
+    },
+    {
+      "$ref": "#/$defs/SceneEnded"
+    },
+    {
+      "$ref": "#/$defs/ProbeAnswered"
+    },
+    {
+      "$ref": "#/$defs/StateChanged"
+    },
+    {
+      "$ref": "#/$defs/MemoryWritten"
+    },
+    {
+      "$ref": "#/$defs/ActionResolved"
+    },
+    {
+      "$ref": "#/$defs/InterventionApplied"
+    },
+    {
+      "$ref": "#/$defs/EntityRemoved"
+    },
+    {
+      "$ref": "#/$defs/SnapshotTaken"
+    },
+    {
+      "$ref": "#/$defs/ModelCall"
+    },
+    {
+      "$ref": "#/$defs/RunEnded"
+    }
+  ],
+  "title": "TerrariumLogRecord",
+  "$id": "https://terrarium.dev/schema/0.1.0/log-record.json"
+}
