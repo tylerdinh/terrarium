@@ -60,6 +60,47 @@ class HuggingFaceBackend:
         torch_dtype = "auto" if dtype == "auto" else getattr(torch, dtype)
         self.model = AutoModelForCausalLM.from_pretrained(model, dtype=torch_dtype).to(self.device)
         self.model.eval()
+        self.stop_ids = self._stop_ids()
+
+    def _stop_ids(self) -> list[int]:
+        """Returns every token that ends a reply: the model's end-of-sequence tokens and its end-of-turn token.
+
+        Some checkpoints list only an end-of-text token, so generation would run past the end
+        of the assistant's turn and write the next user turn itself. The end-of-turn token is
+        read from the chat template: whatever special tokens it puts right after an assistant
+        message.
+        """
+        stops: set[int] = set()
+        for value in (self.model.generation_config.eos_token_id, self.tokenizer.eos_token_id):
+            if isinstance(value, int):
+                stops.add(value)
+            elif value:
+                stops.update(value)
+        marker = "TERRARIUM_REPLY_END"
+        try:
+            rendered = self.tokenizer.apply_chat_template(
+                [{"role": "user", "content": "Hi."}, {"role": "assistant", "content": marker}],
+                tokenize=False,
+                **self.template_kwargs,
+            )
+        except Exception:
+            return sorted(stops)
+        after = rendered.split(marker, 1)[-1] if marker in rendered else ""
+        special = set(self.tokenizer.all_special_ids) | {
+            index for index, token in self.tokenizer.added_tokens_decoder.items() if token.special
+        }
+        for token in self.tokenizer(after, add_special_tokens=False)["input_ids"]:
+            if token not in special:
+                break
+            stops.add(token)
+        return sorted(stops)
+
+    def _reply_tokens(self, tokens: list[int]) -> list[int]:
+        """Cuts generated tokens at the first token that ends the reply."""
+        for position, token in enumerate(tokens):
+            if token in self.stop_ids:
+                return tokens[:position]
+        return tokens
 
     def _prompt(self, messages: list[Message]) -> str:
         """Renders chat messages into the model's prompt text, ready for the assistant's reply."""
@@ -121,12 +162,12 @@ class HuggingFaceBackend:
                     **inputs,
                     max_new_tokens=max(request.max_tokens for request in chunk),
                     pad_token_id=self.tokenizer.pad_token_id,
+                    eos_token_id=self.stop_ids,
                     **sampling,
                 )
-            new_tokens = output[:, inputs["input_ids"].shape[1]:]
+            new_tokens = [self._reply_tokens(row) for row in output[:, inputs["input_ids"].shape[1]:].tolist()]
             prompt_lengths = inputs["attention_mask"].sum(dim=1).tolist()
-            reply_lengths = (new_tokens != self.tokenizer.pad_token_id).sum(dim=1).tolist()
-            tokens.extend(zip(prompt_lengths, reply_lengths))
+            tokens.extend(zip(prompt_lengths, [len(row) for row in new_tokens]))
             for text in self.tokenizer.batch_decode(new_tokens, skip_special_tokens=True):
                 replies.append(THINK.sub("", text).split("</think>")[-1].strip())
         self._account(requests, start, tokens)
