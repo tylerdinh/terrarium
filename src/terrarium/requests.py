@@ -6,6 +6,42 @@ Message = dict[str, str]
 Routine = Generator[Any, Any, Any]
 
 
+def _add(a: Any, b: Any) -> Any:
+    """Adds two optional amounts, keeping None only when both are missing."""
+    if a is None and b is None:
+        return None
+    return (a or 0) + (b or 0)
+
+
+@dataclass
+class Usage:
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    seconds: float | None = None
+    backend: str | None = None
+
+    def plus(self, other: "Usage | None") -> "Usage":
+        """Adds another attempt's usage to this one.
+
+        Token counts and seconds add up, treating a missing value as nothing spent; the
+        backend is the later one's when it names one.
+
+        Args:
+            other: The usage of a later attempt at the same request, or None.
+
+        Returns:
+            The combined usage.
+        """
+        if other is None:
+            return self
+        return Usage(
+            tokens_in=_add(self.tokens_in, other.tokens_in),
+            tokens_out=_add(self.tokens_out, other.tokens_out),
+            seconds=_add(self.seconds, other.seconds),
+            backend=other.backend or self.backend,
+        )
+
+
 @dataclass
 class Generate:
     messages: list[Message]
@@ -15,6 +51,8 @@ class Generate:
     fallback: Any = ""
     seed: int = 0
     kind: Literal["generate"] = "generate"
+    owner: str = ""
+    usage: Usage | None = None
 
     def interpret(self, raw: str) -> Any:
         """Turns raw model text into this request's value.
@@ -44,6 +82,8 @@ class Choose:
     fallback: int = 0
     seed: int = 0
     kind: Literal["choose"] = "choose"
+    owner: str = ""
+    usage: Usage | None = None
 
     def interpret(self, raw: int) -> str:
         """Turns the backend's option index into the chosen option.
@@ -75,6 +115,8 @@ class Score:
     fallback: float = 0.0
     seed: int = 0
     kind: Literal["score"] = "score"
+    owner: str = ""
+    usage: Usage | None = None
 
     def interpret(self, raw: float) -> float:
         """Checks that a score lies in [0, 1].
@@ -101,6 +143,8 @@ class Embed:
     seed: int = 0
     fallback: list[float] = field(default_factory=list)
     kind: Literal["embed"] = "embed"
+    owner: str = ""
+    usage: Usage | None = None
 
     def interpret(self, raw: list[float]) -> list[float]:
         """Checks that an embedding is a non-empty vector.

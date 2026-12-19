@@ -2,19 +2,30 @@ import importlib
 
 from terrarium.backends.base import Backend
 from terrarium.backends.fake import FakeBackend
+from terrarium.backends.router import Router, Rule
 from terrarium.backends.wrappers import Budgeted, BudgetExceeded, Profiled, Retrying
 
-__all__ = ["Backend", "BudgetExceeded", "Budgeted", "FakeBackend", "Profiled", "Retrying", "make_backend"]
+__all__ = [
+    "Backend",
+    "BudgetExceeded",
+    "Budgeted",
+    "FakeBackend",
+    "Profiled",
+    "Retrying",
+    "Router",
+    "Rule",
+    "make_backend",
+]
 
 
 def make_backend(name: str, **options) -> Backend:
     """Creates a backend by name.
 
-    The Hugging Face backend is imported only when asked for, so its heavy optional
-    dependencies are needed only by runs that use it.
+    The Hugging Face and OpenAI-compatible backends are imported only when asked for,
+    so their dependencies are needed only by runs that use them.
 
     Args:
-        name: "fake" or "hf".
+        name: "fake", "hf" or "openai".
         **options: Settings passed to the backend.
 
     Returns:
@@ -27,4 +38,6 @@ def make_backend(name: str, **options) -> Backend:
         return FakeBackend(**options)
     if name == "hf":
         return importlib.import_module("terrarium.backends.hf").HuggingFaceBackend(**options)
+    if name == "openai":
+        return importlib.import_module("terrarium.backends.openai").OpenAIBackend(**options)
     raise ValueError(f"unknown backend {name!r}")

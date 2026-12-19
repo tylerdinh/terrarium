@@ -499,6 +499,50 @@
         },
         "fallback": {
           "type": "boolean"
+        },
+        "tokens_in": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tokens_out": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "backend": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -794,7 +838,7 @@
           "type": "string"
         },
         "schema_version": {
-          "default": "0.2.0",
+          "default": "0.3.0",
           "type": "string"
         },
         "run_id": {
@@ -1374,5 +1418,5 @@
     }
   ],
   "title": "TerrariumLogRecord",
-  "$id": "https://terrarium.dev/schema/0.2.0/log-record.json"
+  "$id": "https://terrarium.dev/schema/0.3.0/log-record.json"
 }

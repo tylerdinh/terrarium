@@ -259,6 +259,10 @@ export interface ModelCall {
   };
   attempts: number;
   fallback: boolean;
+  tokens_in?: number | null;
+  tokens_out?: number | null;
+  seconds?: number | null;
+  backend?: string | null;
 }
 export interface RunEnded {
   seq: number;

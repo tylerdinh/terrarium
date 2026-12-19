@@ -1,11 +1,11 @@
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from terrarium.backends.base import Backend
 from terrarium.events import ModelCall
 from terrarium.log import EventLog
-from terrarium.requests import Choose, Embed, Generate, Request, Routine, Score, fallback_of
+from terrarium.requests import Choose, Embed, Generate, Request, Routine, Score, Usage, fallback_of
 from terrarium.rng import derive_seed
 
 
@@ -16,6 +16,7 @@ class _Pending:
     request: Request
     attempts: int = 0
     raw: Any = None
+    usage: Usage = field(default_factory=Usage)
 
 
 class Scheduler:
@@ -89,14 +90,18 @@ class Scheduler:
             counter = self._counters[pending.key]
             self._counters[pending.key] += 1
             pending.request.seed = derive_seed(self.seed, self.log.t, pending.key, counter)
+            pending.request.owner = pending.key
         values: dict[int, Any] = {}
         unresolved = list(batch)
         while unresolved:
+            for pending in unresolved:
+                pending.request.usage = None
             raws = self._call_backend([p.request for p in unresolved])
             retry = []
             for pending, raw in zip(unresolved, raws):
                 pending.attempts += 1
                 pending.raw = raw
+                pending.usage = pending.usage.plus(pending.request.usage)
                 try:
                     values[id(pending)] = pending.request.interpret(raw)
                     self._record(pending, values[id(pending)], fallback=False)
@@ -153,4 +158,8 @@ class Scheduler:
             value=None if isinstance(request, Embed) else value,
             attempts=pending.attempts,
             fallback=fallback,
+            tokens_in=pending.usage.tokens_in,
+            tokens_out=pending.usage.tokens_out,
+            seconds=pending.usage.seconds,
+            backend=pending.usage.backend or self.backend.name,
         )

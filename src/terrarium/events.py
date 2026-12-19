@@ -3,7 +3,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema
 
-SCHEMA_VERSION = "0.2.0"
+SCHEMA_VERSION = "0.3.0"
 
 
 class Record(BaseModel):
@@ -164,7 +164,17 @@ class SnapshotTaken(Event):
     file: str
 
 
+USAGE_FIELDS = ("tokens_in", "tokens_out", "seconds", "backend")
+
+
+def _usage_optional(schema: dict[str, Any]) -> None:
+    """Keeps the usage fields out of a model_call's required fields, so logs written before 0.3.0 stay valid."""
+    schema["required"] = [name for name in schema.get("required", []) if name not in USAGE_FIELDS]
+
+
 class ModelCall(Event):
+    model_config = ConfigDict(json_schema_extra=_usage_optional)
+
     type: Literal["model_call"] = "model_call"
     purpose: str
     kind: Literal["generate", "choose", "score", "embed"]
@@ -174,6 +184,10 @@ class ModelCall(Event):
     value: Any = None
     attempts: int
     fallback: bool
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    seconds: float | None = None
+    backend: str | None = None
 
 
 class RunEnded(Event):

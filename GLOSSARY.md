@@ -18,7 +18,13 @@
 
 **Scheduler.** Advances every routine in lockstep, sends all pending requests to the backend in one batch per round, and answers them in a fixed order.
 
-**Backend.** What answers model requests: the deterministic fake backend, or a local Hugging Face model.
+**Backend.** What answers model requests: the deterministic fake backend, a local Hugging Face model, or any server that speaks the OpenAI Chat Completions API.
+
+**Owner.** The key of the routine that made a model request, usually an entity id (`a3`) or a rule's key (`resolve:a3`). The scheduler sets it on every request; it is the `actor` of the request's model_call event.
+
+**Router.** A backend that sends each request to one of several named backends, by the first rule whose owner and purpose globs match, so different entities can run on different models. Requests no rule matches go to the default.
+
+**Usage.** What answering one request cost: input and output tokens, seconds, and which backend answered. Backends report it per request, the scheduler sums it over attempts and logs it on the model_call event, and `terrarium usage` totals it from the log.
 
 **Game Master.** The world's rules, built from parts: who takes part each step, the space, conversations, free actions and their resolver, probes, update rules and interventions. World facts are changed only by code.
 

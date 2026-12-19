@@ -90,6 +90,29 @@ GameMaster(
 
 `chatter` shows phases and whispers: `uv run terrarium run chatter --set whispers=true --watch`.
 
+## Running agents on different models
+
+A `Router` sends each model request to a named backend by the first rule that matches its owner (the entity id, or a key like `resolve:a3`) and purpose, both glob patterns. Build one in Python and pass it to `Simulation`:
+
+```python
+from pathlib import Path
+
+from terrarium.backends import Router, Rule, make_backend
+from terrarium.simulation import Simulation
+
+router = Router(
+    {
+        "qwen": make_backend("hf", model="Qwen/Qwen3-4B-Instruct-2507"),
+        "gpt": make_backend("openai", model="gpt-5.5-mini"),
+    },
+    rules=[Rule("gpt", owner="a[0-3]"), Rule("gpt", purpose="probe:*")],
+    default="qwen",
+)
+Simulation("cafe", router, steps=12, out_dir=Path("runs")).run()
+```
+
+Every model_call event records the backend that answered, with its tokens and seconds; `terrarium usage <run>` totals them. From the command line, the same router is `--backend hf --model Qwen/Qwen3-4B-Instruct-2507 --backend-for 'a[0-3]=openai:gpt-5.5-mini' --backend-for 'purpose:probe:*=openai:gpt-5.5-mini'`.
+
 ## Rules that keep runs reproducible
 
 - Draw every random choice from a named stream: `streams.get("roles")`, never the `random` module.

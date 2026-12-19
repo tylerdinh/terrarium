@@ -1,10 +1,11 @@
 import re
+import time
 from typing import Any
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from terrarium.requests import Choose, Embed, Generate, Message, Score
+from terrarium.requests import Choose, Embed, Generate, Message, Score, Usage
 
 THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
 
@@ -66,6 +67,19 @@ class HuggingFaceBackend:
             messages, tokenize=False, add_generation_prompt=True, **self.template_kwargs
         )
 
+    @staticmethod
+    def _account(requests: list[Any], start: float, tokens: list[tuple[int, int]]) -> None:
+        """Sets each request's usage, sharing the call's wall time equally among its requests.
+
+        Args:
+            requests: The requests answered by one call, in order.
+            start: The `time.perf_counter()` reading taken when the call began.
+            tokens: Input and output token counts, one pair per request.
+        """
+        seconds = (time.perf_counter() - start) / max(len(requests), 1)
+        for request, (tokens_in, tokens_out) in zip(requests, tokens):
+            request.usage = Usage(tokens_in=tokens_in, tokens_out=tokens_out, seconds=seconds)
+
     def _chunks(self, items: list[Any]) -> list[list[Any]]:
         """Splits items into micro-batches."""
         return [items[start:start + self.micro_batch] for start in range(0, len(items), self.micro_batch)]
@@ -94,7 +108,9 @@ class HuggingFaceBackend:
 
     def generate(self, requests: list[Generate]) -> list[str]:
         """Samples replies in micro-batches, seeding each batch from its first request."""
+        start = time.perf_counter()
         replies: list[str] = []
+        tokens: list[tuple[int, int]] = []
         for chunk in self._chunks(requests):
             prompts = [self._prompt(request.messages) for request in chunk]
             inputs = self.tokenizer(prompts, return_tensors="pt", padding=True, add_special_tokens=False).to(self.device)
@@ -108,12 +124,17 @@ class HuggingFaceBackend:
                     **sampling,
                 )
             new_tokens = output[:, inputs["input_ids"].shape[1]:]
+            prompt_lengths = inputs["attention_mask"].sum(dim=1).tolist()
+            reply_lengths = (new_tokens != self.tokenizer.pad_token_id).sum(dim=1).tolist()
+            tokens.extend(zip(prompt_lengths, reply_lengths))
             for text in self.tokenizer.batch_decode(new_tokens, skip_special_tokens=True):
                 replies.append(THINK.sub("", text).split("</think>")[-1].strip())
+        self._account(requests, start, tokens)
         return replies
 
     def choose(self, requests: list[Choose]) -> list[int]:
         """Picks, for each request, the option with the highest mean token log-probability."""
+        start = time.perf_counter()
         pairs = []
         for index, request in enumerate(requests):
             prompt_ids = self.tokenizer(self._prompt(request.messages), add_special_tokens=False)["input_ids"]
@@ -130,13 +151,20 @@ class HuggingFaceBackend:
                 positions = torch.arange(keep - count - 1, keep - 1, device=self.device)
                 tokens = torch.tensor(option, device=self.device)
                 scores[index].append(log_probs[row, positions, tokens].mean().item())
+        tokens_in = [0] * len(requests)
+        for index, prompt, option in pairs:
+            tokens_in[index] += len(prompt) + len(option)
+        self._account(requests, start, [(count, 0) for count in tokens_in])
         return [max(range(len(values)), key=values.__getitem__) for values in scores.values()]
 
     def score(self, requests: list[Score]) -> list[float]:
         """Returns the expected value of the first answer digit, scaled to [0, 1]."""
+        start = time.perf_counter()
         results: list[float] = []
+        tokens: list[tuple[int, int]] = []
         for chunk in self._chunks(requests):
             sequences = [self.tokenizer(self._prompt(r.messages), add_special_tokens=False)["input_ids"] for r in chunk]
+            tokens.extend((len(sequence), 0) for sequence in sequences)
             logits, _ = self._forward(sequences, 1)
             for row, request in enumerate(chunk):
                 digits = [self.tokenizer.convert_tokens_to_ids(str(d)) for d in range(request.low, request.high + 1)]
@@ -144,17 +172,22 @@ class HuggingFaceBackend:
                 values = torch.arange(request.low, request.high + 1, device=self.device, dtype=probs.dtype)
                 expected = (probs * values).sum().item()
                 results.append((expected - request.low) / max(request.high - request.low, 1))
+        self._account(requests, start, tokens)
         return results
 
     def embed(self, requests: list[Embed]) -> list[list[float]]:
         """Returns the normalized mean of the model's last hidden states over each text."""
+        start = time.perf_counter()
         vectors: list[list[float]] = []
+        tokens: list[tuple[int, int]] = []
         for chunk in self._chunks(requests):
             inputs = self.tokenizer([r.text for r in chunk], return_tensors="pt", padding=True).to(self.device)
+            tokens.extend((length, 0) for length in inputs["attention_mask"].sum(dim=1).tolist())
             with torch.no_grad():
                 hidden = self.model(**inputs, output_hidden_states=True).hidden_states[-1].float()
             mask = inputs["attention_mask"].unsqueeze(-1).float()
             pooled = (hidden * mask).sum(1) / mask.sum(1).clamp(min=1)
             pooled = torch.nn.functional.normalize(pooled, dim=-1)
             vectors.extend(pooled.cpu().tolist())
+        self._account(requests, start, tokens)
         return vectors

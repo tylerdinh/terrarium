@@ -6,13 +6,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from terrarium.backends import Backend, Budgeted, Profiled, make_backend
+from terrarium.backends import Backend, Budgeted, Profiled, Router, Rule, make_backend
 from terrarium.events import json_schema
 from terrarium.live import serve_runs
 from terrarium.log import read_log
 from terrarium.metrics import area_under_curve, share_series
 from terrarium.scenario import all_scenarios, get_scenario
 from terrarium.simulation import Simulation, run_id_for
+from terrarium.usage import usage_report
 from terrarium.view import ViewerServer, latest_run, wait_forever
 
 
@@ -58,13 +59,60 @@ def parse_seeds(text: str) -> list[int]:
     return [int(part) for part in text.split(",")]
 
 
+def parse_spec(spec: str) -> tuple[str, dict[str, Any]]:
+    """Parses a backend spec: `NAME[:MODEL][@BASE_URL][,OPTION=VALUE...]`.
+
+    Examples: `fake`, `hf:Qwen/Qwen3-4B-Instruct-2507`,
+    `openai:gpt-5.5-mini@http://localhost:8000/v1`, or
+    `openai:qwen/qwen3-32b@https://openrouter.ai/api/v1,api_key_env=OPENROUTER_API_KEY`.
+
+    Args:
+        spec: The spec from the command line.
+
+    Returns:
+        The backend's name and the options to create it with.
+
+    Raises:
+        argparse.ArgumentTypeError: If the spec has no name or an option lacks `=`.
+    """
+    head, *pairs = spec.split(",")
+    name, _, rest = head.partition(":")
+    model, _, base_url = rest.partition("@")
+    if not name:
+        raise argparse.ArgumentTypeError(f"expected NAME[:MODEL][@BASE_URL], got {spec!r}")
+    options = dict(parse_assignment(pair) for pair in pairs)
+    if model:
+        options["model"] = model
+    if base_url:
+        options["base_url"] = base_url
+    return name, options
+
+
+def parse_route(text: str) -> tuple[str, str]:
+    """Parses a `PATTERN=SPEC` routing argument, checking that the spec is well formed."""
+    pattern, separator, spec = text.partition("=")
+    if not separator or not pattern or not spec:
+        raise argparse.ArgumentTypeError(f"expected PATTERN=SPEC, got {text!r}")
+    parse_spec(spec)
+    return pattern, spec
+
+
 def add_backend_arguments(parser: argparse.ArgumentParser) -> None:
     """Adds the options shared by every command that runs simulations."""
     parser.add_argument("--steps", type=int, default=10)
     parser.add_argument("--set", dest="params", type=parse_assignment, action="append", default=[], metavar="NAME=VALUE")
-    parser.add_argument("--backend", default="fake", help="fake or hf")
-    parser.add_argument("--model", help="model id or path for the hf backend")
+    parser.add_argument("--backend", default="fake", help="fake, hf or openai")
+    parser.add_argument("--model", help="model id or path for the hf or openai backend")
     parser.add_argument("--backend-option", dest="backend_options", type=parse_assignment, action="append", default=[], metavar="NAME=VALUE")
+    parser.add_argument(
+        "--backend-for",
+        dest="routes",
+        type=parse_route,
+        action="append",
+        default=[],
+        metavar="PATTERN=SPEC",
+        help="send requests whose owner matches a glob (or purpose:GLOB) to another backend, such as a[0-3]=hf:MODEL",
+    )
     parser.add_argument("--batch-size", type=int, default=0)
     parser.add_argument("--budget", type=int, help="stop after this many model requests")
     parser.add_argument("--profile", action="store_true", help="print time spent per kind of request")
@@ -116,6 +164,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     commands.add_parser("scenarios", help="list the available scenarios")
 
+    usage = commands.add_parser("usage", help="total a run's model calls, tokens and seconds by backend, purpose and entity")
+    usage.add_argument("run", type=Path, help="a run folder or log file")
+
     summary = commands.add_parser("report", help="print the scenario's summary of a finished run")
     summary.add_argument("run", type=Path, help="a run folder or log file")
 
@@ -133,11 +184,11 @@ def build_backend(args: argparse.Namespace) -> tuple[Backend, Profiled | None]:
         The backend to use and, when profiling, the profiler wrapping it.
     """
     options = dict(args.backend_options)
-    if args.backend == "fake" and getattr(args, "watch", False):
-        options.setdefault("delay", 0.15)
     if args.model:
         options["model"] = args.model
-    backend: Backend = make_backend(args.backend, **options)
+    backend: Backend = make_from_arguments(args, args.backend, options)
+    if args.routes:
+        backend = build_router(args, backend, options)
     profiler = None
     if args.profile:
         profiler = Profiled(backend)
@@ -145,6 +196,54 @@ def build_backend(args: argparse.Namespace) -> tuple[Backend, Profiled | None]:
     if args.budget:
         backend = Budgeted(backend, args.budget)
     return backend, profiler
+
+
+def make_from_arguments(args: argparse.Namespace, name: str, options: dict[str, Any]) -> Backend:
+    """Creates a backend, slowing the fake backend down when a run is watched live."""
+    if name == "fake" and getattr(args, "watch", False):
+        options = {"delay": 0.15, **options}
+    return make_backend(name, **options)
+
+
+def build_router(args: argparse.Namespace, default: Backend, options: dict[str, Any]) -> Router:
+    """Combines the default backend with the `--backend-for` backends into a router.
+
+    Each backend is named by its spec without options, which is what the log's
+    model_call events record. The default is named after `--backend`, `--model` and any
+    base_url option. Routes with the same spec share one backend. A route whose name is
+    already taken, such as `fake` when the default is also `fake`, still gets its own
+    backend, named like `fake#2`, so its calls can be told apart.
+
+    Args:
+        args: The parsed arguments.
+        default: The backend made from `--backend`, `--model` and `--backend-option`.
+        options: The default backend's options.
+
+    Returns:
+        The router.
+    """
+    default_name = args.backend
+    if options.get("model"):
+        default_name += f":{options['model']}"
+    if options.get("base_url"):
+        default_name += f"@{options['base_url']}"
+    backends: dict[str, Backend] = {default_name: default}
+    names: dict[str, str] = {}
+    rules = []
+    for pattern, spec in args.routes:
+        if spec not in names:
+            label = spec.split(",")[0]
+            name = label
+            while name in backends:
+                name = f"{label}#{len(backends) + 1}"
+            backend_name, backend_options = parse_spec(spec)
+            backends[name] = make_from_arguments(args, backend_name, backend_options)
+            names[spec] = name
+        if pattern.startswith("purpose:"):
+            rules.append(Rule(names[spec], purpose=pattern.removeprefix("purpose:")))
+        else:
+            rules.append(Rule(names[spec], owner=pattern))
+    return Router(backends, rules, default_name)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -227,6 +326,10 @@ def dispatch(argv: list[str] | None) -> int:
         width = max(len(label) for label, _ in rows)
         for label, value in rows:
             print(f"{label.ljust(width)}  {value}")
+        return 0
+    if args.command == "usage":
+        path = args.run / "log.jsonl" if args.run.is_dir() else args.run
+        sys.stdout.write(usage_report(read_log(path)))
         return 0
     if args.command == "metrics":
         shares = share_series(read_log(args.log), args.variable, args.value)

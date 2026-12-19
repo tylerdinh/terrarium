@@ -31,7 +31,25 @@ uv sync --extra hf
 uv run terrarium run election --backend hf --model Qwen/Qwen3-4B-Instruct-2507 --steps 12 --watch
 ```
 
-Other commands: `sweep` (seeds and parameter grids, loading the model once), `resume`, `branch`, `metrics`, `serve` (live streaming only) and `schema`.
+To use any server that speaks the OpenAI Chat Completions API (vLLM, Ollama, LM Studio, llama.cpp server, OpenRouter, OpenAI, or Anthropic's OpenAI-compatible endpoint):
+
+```sh
+uv run terrarium run election --backend openai --model gpt-5.5-mini                  # key from OPENAI_API_KEY
+uv run terrarium run election --backend openai --model qwen3:8b --backend-option base_url=http://localhost:11434/v1
+```
+
+Its options, set with `--backend-option NAME=VALUE`, are `base_url`, `api_key_env` (the variable holding the key), `temperature`, `max_concurrency`, `timeout`, `extra_body` (JSON merged into every request) and `embedding_model`.
+
+To give some agents a different model, add `--backend-for PATTERN=SPEC` once per rule. PATTERN is a glob on the request's owner (an entity id like `a3`, or a key like `resolve:a3`), or `purpose:GLOB` for a kind of request (`purpose:probe:*`). SPEC is `NAME[:MODEL][@BASE_URL][,OPTION=VALUE...]`. The first matching rule wins; everything else uses `--backend`, which is also the only backend `--backend-option` applies to.
+
+```sh
+uv run terrarium run clocktower --backend hf --model Qwen/Qwen3-4B-Instruct-2507 \
+  --backend-for 'a[0-3]=openai:gpt-5.5-mini' \
+  --backend-for 'purpose:vote=openai:qwen3:8b@http://localhost:11434/v1'
+uv run terrarium usage runs/clocktower-seed0    # calls, tokens and seconds by backend, purpose and entity
+```
+
+Other commands: `sweep` (seeds and parameter grids, loading the model once), `resume`, `branch`, `metrics`, `usage`, `serve` (live streaming only) and `schema`.
 
 In the viewer: Space plays and pauses, the arrow keys step, drag to orbit, scroll to zoom, and click an agent to follow it and see its details.
 
