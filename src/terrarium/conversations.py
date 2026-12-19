@@ -1,5 +1,6 @@
+import re
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
 from terrarium.context import StepContext
 from terrarium.entity import ActionSpec, Entity
@@ -7,6 +8,7 @@ from terrarium.events import SceneEnded, SceneStarted, TurnPassed, Utterance
 
 
 QUOTES = "\"'“”‘’"
+WORD = re.compile(r"[a-z0-9']+")
 
 
 def clean_speech(text: str) -> str:
@@ -34,6 +36,36 @@ class Scene:
 PASS = "PASS"
 
 
+def word_runs(text: str) -> set[tuple[str, ...]]:
+    """Returns every run of three consecutive words in a text, lowercased and without punctuation."""
+    words = WORD.findall(text.lower().replace("’", "'"))
+    return {tuple(words[i:i + 3]) for i in range(len(words) - 2)}
+
+
+def copied_line(text: str, earlier: list[str], threshold: float = 0.5) -> str | None:
+    """Finds an earlier line that a reply mostly copies.
+
+    A reply copies a line when at least `threshold` of its three-word runs also appear in
+    that line. Replies shorter than five words are never counted as copies, so short
+    agreements like "I agree with Ada." pass.
+
+    Args:
+        text: The reply.
+        earlier: Lines already said.
+        threshold: The share of the reply's word runs that must match.
+
+    Returns:
+        The first earlier line the reply copies, or None.
+    """
+    runs = word_runs(text)
+    if len(runs) < 3:
+        return None
+    for line in earlier:
+        if len(runs & word_runs(line)) / len(runs) >= threshold:
+            return line
+    return None
+
+
 def keep_text(text: str) -> str:
     """Returns a reply unchanged, accepting an empty one, for turns where silence is allowed."""
     return text
@@ -59,6 +91,7 @@ class Conversations:
         rounds: int | None = None,
         end_when_all_pass: bool = False,
         pass_instruction: str = "If you have nothing useful to add right now, reply with only PASS.",
+        avoid_repeats: bool = True,
     ):
         """Creates the protocol that runs conversation scenes among the groups that meet.
 
@@ -78,6 +111,8 @@ class Conversations:
                 means the same thing, when given.
             end_when_all_pass: End a scene early after a round in which every speaker passed.
             pass_instruction: Added to the call to action when passing is allowed.
+            avoid_repeats: Ask a speaker once more when their reply mostly copies a line already
+                said in this step's scenes, telling them which line. A second copy is kept.
         """
         self.turns_per_participant = rounds if rounds is not None else turns_per_participant
         self.rounds = self.turns_per_participant
@@ -90,6 +125,7 @@ class Conversations:
         self.allow_pass = allow_pass
         self.end_when_all_pass = end_when_all_pass
         self.pass_instruction = pass_instruction
+        self.avoid_repeats = avoid_repeats
 
     def run(self, groups: list[list[Entity]], context: StepContext) -> list[Scene]:
         """Runs one scene per group, advancing all scenes turn by turn so their model calls batch.
@@ -130,6 +166,9 @@ class Conversations:
                     for scene in speaking
                 }
                 replies = context.scheduler.run(routines)
+                if self.avoid_repeats:
+                    chosen = {scene.id: speakers[scene.id][position] for scene in speaking}
+                    replies = self.retry_repeats(speaking, chosen, replies, scenes, context)
                 for scene in speaking:
                     speaker = speakers[scene.id][position]
                     reply = str(replies[speaker.id])
@@ -152,13 +191,64 @@ class Conversations:
                 entity.observe(f"[step {context.t + 1}] {self.memory.format(others=others)} {lines}", self.kind)
         return scenes
 
-    def spec(self, scene: Scene, speaker: Entity) -> ActionSpec:
-        """Builds the decision for a speaker's turn from the scene so far."""
+    def retry_repeats(
+        self,
+        speaking: list[Scene],
+        chosen: dict[str, Entity],
+        replies: dict[str, Any],
+        scenes: list[Scene],
+        context: StepContext,
+    ) -> dict[str, Any]:
+        """Asks again, in one batch, every speaker whose reply copies a line already said this step.
+
+        Replies are checked in scene order against every line said so far in this step's
+        scenes and against the replies accepted before them in this turn. Passes are not checked.
+
+        Args:
+            speaking: The scenes taking this turn.
+            chosen: The speaker of each scene, by scene id.
+            replies: Each speaker's reply, by entity id.
+            scenes: Every scene of the step.
+            context: The step's scheduler.
+
+        Returns:
+            The replies, with each copied one replaced by the speaker's second answer.
+        """
+        said = [text for scene in scenes for _, text in scene.lines]
+        retries = {}
+        for scene in speaking:
+            speaker = chosen[scene.id]
+            reply = str(replies[speaker.id])
+            if self.allow_pass and is_pass(reply):
+                continue
+            text = clean_speech(reply)
+            copied = copied_line(text, said)
+            if copied is None:
+                said.append(text)
+            else:
+                retries[speaker.id] = speaker.act(self.spec(scene, speaker, copied))
+        if not retries:
+            return replies
+        return {**replies, **context.scheduler.run(retries)}
+
+    def spec(self, scene: Scene, speaker: Entity, copied: str | None = None) -> ActionSpec:
+        """Builds the decision for a speaker's turn from the scene so far.
+
+        Args:
+            scene: The scene the speaker is in.
+            speaker: Who is speaking.
+            copied: A line the speaker's last reply copied, to warn them off when asking again.
+
+        Returns:
+            The decision.
+        """
         others = ", ".join(e.name for e in scene.participants if e is not speaker)
         if scene.lines:
             situation = f"You are talking with {others}. The conversation so far:\n{scene.transcript()}"
         else:
             situation = f"You run into {others}. Start a conversation."
+        if copied:
+            situation += f'\n\nThis was already said: "{copied}" Do not repeat it. Say something new, in your own words.'
         if not self.allow_pass:
             return ActionSpec(self.call_to_action, situation=situation, purpose="speak", max_tokens=self.max_tokens)
         return ActionSpec(

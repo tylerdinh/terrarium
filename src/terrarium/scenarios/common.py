@@ -32,7 +32,13 @@ class TalkParams(Params):
     order: Literal["fixed", "random"] = "fixed"
     allow_pass: bool = False
     end_when_all_pass: bool = False
+    avoid_repeats: bool = True
 
     def talk(self) -> dict[str, Any]:
-        """Returns the turn-taking settings to pass to Conversations: speaking order, passing and early ending."""
-        return {"order": self.order, "allow_pass": self.allow_pass, "end_when_all_pass": self.end_when_all_pass}
+        """Returns the turn-taking settings to pass to Conversations: speaking order, passing, early ending and repeat checks."""
+        return {
+            "order": self.order,
+            "allow_pass": self.allow_pass,
+            "end_when_all_pass": self.end_when_all_pass,
+            "avoid_repeats": self.avoid_repeats,
+        }
