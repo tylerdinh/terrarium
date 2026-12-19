@@ -125,7 +125,7 @@ tools = [
 UseTools(tools, max_calls=2, announce=True, commit=True)
 ```
 
-In a `UseTools` phase every eligible entity chooses a tool or `nothing` in one batch, then writes the arguments as JSON in a second batch; the prompt includes the tool's JSON Schema. Invalid JSON is retried by the scheduler and then skipped, and the failure is logged. Calls run one at a time in entity order (`order="random"` for a seeded order), so later calls see earlier effects. Each caller observes its own result; with `public=True` everyone else learns of successful calls too. `max_calls` lets an entity call several tools in one phase; later choices see earlier results. Every call is logged as `tool_called`.
+In a `UseTools` phase every eligible entity chooses a tool or `done` in one batch, then writes the arguments as JSON in a second batch; the prompt includes the tool's JSON Schema. Invalid JSON is retried by the scheduler and then skipped, and the failure is logged. Calls run one at a time in entity order (`order="random"` for a seeded order), so later calls see earlier effects. Each caller observes its own result; with `public=True` everyone else learns of successful calls too. `max_calls` lets an entity call several tools in one phase; later choices see earlier results. Mark lookups `repeat=False` (such as reading a board) so they aren't offered again in the same phase once used; small models otherwise keep looking instead of acting. Every call is logged as `tool_called`.
 
 Keep the state tools change in an object listed in `World(..., shared=[...])` with `get_state` and `set_state`, so snapshots include it. A tool can end the run with `context.end_game(winner, reason)`. Field `examples` help models, and the fake backend uses them to write valid arguments.
 
@@ -141,7 +141,7 @@ phases = [..., Post(messaging, announce=True)]
 world = World(entities, game_master, shared=[messaging], clock=clock)
 ```
 
-In a `Post` phase each entity may send one message: it chooses a channel, a person or no message, then writes. Scenario code can send messages too, with `messaging.post(None, "#general", text, context, "Support")` or `messaging.direct(sender, [recipient], text, context)`. Messages arrive at the next commit and are logged as `message_sent`, private for direct messages and private channels.
+In a `Post` phase each entity may send one message: it chooses a channel, a person or no message, then writes. Scenario code can send messages too, with `messaging.post(None, "#general", text, context, "Support")` or `messaging.direct(sender, [recipient], text, context)`. Messages arrive at the next commit and are logged as `message_sent`, private for direct messages and private channels. A writer whose message mostly copies one of the world's recent messages is asked once more (`avoid_repeats=False` turns that off).
 
 ### Time
 
@@ -163,6 +163,8 @@ Conversations(order="random", allow_pass=True, rounds=3, end_when_all_pass=True)
 - `allow_pass`: a speaker may reply PASS, or nothing, to stay silent. Passes are logged as `turn_passed`, not as utterances.
 - `rounds`: how many times around the group.
 - `end_when_all_pass`: end a scene early after a round in which everyone passed.
+- `rounds_before_pass`: rounds everyone must speak in before passing is allowed, such as 1 for a stand-up.
+- `avoid_repeats` (on by default): a speaker whose reply mostly copies a line already said that step is asked once more.
 
 ## Running agents on different models
 

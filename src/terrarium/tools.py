@@ -43,6 +43,7 @@ class Tool:
     description = ""
     arguments: type[BaseModel] = NoArguments
     public = False
+    repeat = True
     _run: Callable[[Entity, Any, StepContext], str] | None = None
     _available: Callable[[Entity], bool] | None = None
 
@@ -54,6 +55,7 @@ class Tool:
         run: Callable[[Entity, Any, StepContext], str] | None = None,
         public: bool | None = None,
         available: Callable[[Entity], bool] | None = None,
+        repeat: bool | None = None,
     ):
         """Creates a typed action an entity can take in the world, executed by code.
 
@@ -72,6 +74,9 @@ class Tool:
                 to the result text the entity sees.
             public: Whether everyone else also learns of each call and its result.
             available: Decides which entities may use the tool; everyone by default.
+            repeat: Whether the tool is offered again in the same phase after an entity used
+                it. Set False for lookups, such as reading a board, whose result the entity
+                already has: small models otherwise keep looking instead of acting.
         """
         if name is not None:
             self.name = name
@@ -81,6 +86,8 @@ class Tool:
             self.arguments = arguments
         if public is not None:
             self.public = public
+        if repeat is not None:
+            self.repeat = repeat
         self._run = run
         self._available = available
         if not self.name:
@@ -143,8 +150,8 @@ class UseTools(Phase):
         self,
         tools: list[Tool],
         max_calls: int = 1,
-        call_to_action: str = "Which tool do you use now? Choose one, or nothing.",
-        nothing: str = "nothing",
+        call_to_action: str | None = None,
+        done: str = "done",
         order: Literal["fixed", "random"] = "fixed",
         eligible: Callable[[Entity], bool] | None = None,
         max_tokens: int = 200,
@@ -152,19 +159,25 @@ class UseTools(Phase):
     ):
         """Creates the phase where entities use typed tools.
 
-        In each round, every eligible entity chooses a tool or nothing, all in one batch,
+        In each round, every eligible entity chooses a tool or done, all in one batch,
         then writes the chosen tool's arguments as JSON, again in one batch. Arguments are
         validated against the tool's model; a reply that stays invalid after the
         scheduler's retries skips the call. Calls then run one at a time in a fixed or
         seeded random order, so a later call sees the effects of earlier ones. Each entity
         observes its own results privately; public tools also tell everyone else. An entity
-        that chooses nothing is done for the phase.
+        that chooses done is finished for the phase. A tool that doesn't repeat is not offered
+        again to an entity that used it this phase.
+
+        The done option is listed last and the default question asks what makes progress on
+        the entity's goal: with an 8B model, offering "nothing" first led to doing nothing in
+        20 of 32 first choices, and this wording in none.
 
         Args:
             tools: The tools on offer.
             max_calls: Most tool calls per entity in the phase.
-            call_to_action: The question each entity answers when choosing a tool.
-            nothing: The option for using no tool.
+            call_to_action: The question each entity answers when choosing a tool; by default
+                it asks what makes progress on their goal.
+            done: The option for using no more tools this phase.
             order: "fixed" to run calls in entity order, or "random" for a seeded order each round.
             eligible: Decides who may use tools; every active entity taking part by default.
             max_tokens: Longest reply when writing arguments.
@@ -172,12 +185,15 @@ class UseTools(Phase):
         """
         super().__init__(**options)
         names = [tool.name for tool in tools]
-        if len(set(names)) != len(names) or nothing in names:
-            raise ValueError("tool names must be unique and differ from the nothing option")
+        if len(set(names)) != len(names) or done in names:
+            raise ValueError("tool names must be unique and differ from the done option")
         self.tools = list(tools)
         self.max_calls = max_calls
-        self.call_to_action = call_to_action
-        self.nothing = nothing
+        self.call_to_action = call_to_action or (
+            f"Which tool do you use next to make progress on your goal? "
+            f"Choose {done} only when you have nothing left to do with your tools right now."
+        )
+        self.done = done
         self.order = order
         self.eligible = eligible or (lambda entity: entity.active)
         self.max_tokens = max_tokens
@@ -185,13 +201,18 @@ class UseTools(Phase):
     def run(self, gm: GameMaster, step: StepRecord, context: StepContext) -> None:
         """Runs every round: choose tools, write arguments, then execute the calls in order."""
         results: dict[str, list[str]] = {}
-        done: set[str] = set()
+        used: dict[str, set[str]] = {}
+        finished: set[str] = set()
         by_name = {tool.name: tool for tool in self.tools}
         for round_index in range(self.max_calls):
             menus = {
-                entity.id: [tool for tool in self.tools if tool.available(entity)]
+                entity.id: [
+                    tool
+                    for tool in self.tools
+                    if tool.available(entity) and (tool.repeat or tool.name not in used.get(entity.id, set()))
+                ]
                 for entity in step.taking_part
-                if entity.id not in done and self.eligible(entity)
+                if entity.id not in finished and self.eligible(entity)
             }
             people = [entity for entity in step.taking_part if menus.get(entity.id)]
             if not people:
@@ -203,9 +224,10 @@ class UseTools(Phase):
             for entity in people:
                 tool = by_name.get(str(choices[entity.id]))
                 if tool is None:
-                    done.add(entity.id)
+                    finished.add(entity.id)
                 else:
                     calls.append((entity, tool))
+                    used.setdefault(entity.id, set()).add(tool.name)
             if not calls:
                 break
             written = context.scheduler.run(
@@ -284,7 +306,7 @@ class UseTools(Phase):
         return ActionSpec(
             self.call_to_action,
             kind="choice",
-            options=[self.nothing] + [tool.name for tool in tools],
+            options=[tool.name for tool in tools] + [self.done],
             situation=situation,
             purpose="tool:choose",
         )

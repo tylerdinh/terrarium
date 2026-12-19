@@ -36,7 +36,7 @@
 
 **Pass.** A speaker's choice to stay silent on its turn in a group discussion, by replying PASS or nothing, when the conversation allows passing. A passed turn is logged as turn_passed, not as an utterance. A scene can end early once everyone passes in the same round.
 
-**Tool.** A typed action an entity can take in the world: a name, a description, a Pydantic model of its arguments, and code that runs the call and returns a result text. In a tools phase each entity chooses a tool or nothing, then writes the arguments as JSON, which are validated before the code runs. Results are private to the caller unless the tool is public. A tool can be limited to some entities. Every call is logged as tool_called.
+**Tool.** A typed action an entity can take in the world: a name, a description, a Pydantic model of its arguments, and code that runs the call and returns a result text. In a tools phase each entity chooses a tool or done, then writes the arguments as JSON, which are validated before the code runs. Results are private to the caller unless the tool is public. A tool can be limited to some entities, and a lookup can be kept from being offered twice in one phase. Every call is logged as tool_called.
 
 **Message.** Text one entity (or the world itself) sends to a channel or directly to other entities, outside any conversation and regardless of where anyone is. Messages arrive at the next commit and are logged as message_sent; direct messages and private channels are private.
 

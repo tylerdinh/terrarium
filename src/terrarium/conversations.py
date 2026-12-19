@@ -92,6 +92,7 @@ class Conversations:
         end_when_all_pass: bool = False,
         pass_instruction: str = "If you have nothing useful to add right now, reply with only PASS.",
         avoid_repeats: bool = True,
+        rounds_before_pass: int = 0,
     ):
         """Creates the protocol that runs conversation scenes among the groups that meet.
 
@@ -113,6 +114,8 @@ class Conversations:
             pass_instruction: Added to the call to action when passing is allowed.
             avoid_repeats: Ask a speaker once more when their reply mostly copies a line already
                 said in this step's scenes, telling them which line. A second copy is kept.
+            rounds_before_pass: How many rounds everyone must speak in before passing is
+                allowed, such as 1 for a stand-up where each person reports once.
         """
         self.turns_per_participant = rounds if rounds is not None else turns_per_participant
         self.rounds = self.turns_per_participant
@@ -126,14 +129,16 @@ class Conversations:
         self.end_when_all_pass = end_when_all_pass
         self.pass_instruction = pass_instruction
         self.avoid_repeats = avoid_repeats
+        self.rounds_before_pass = rounds_before_pass
 
     def run(self, groups: list[list[Entity]], context: StepContext) -> list[Scene]:
         """Runs one scene per group, advancing all scenes turn by turn so their model calls batch.
 
         Participants speak in group order, or in a seeded random order per scene. When
         passing is allowed, a scene whose speakers all passed in a round can end early.
-        After every scene ends, each participant observes a summary of it, which their
-        memory commits at the end of the step.
+        When repeats are avoided, a speaker whose reply copies a line already said this step
+        is asked once more. After every scene ends, each participant observes a summary of
+        it, which their memory commits at the end of the step.
 
         Args:
             groups: The groups that met this step.
@@ -159,22 +164,25 @@ class Conversations:
         open_scenes = list(scenes)
         for turn in range(self.rounds):
             spoke: set[str] = set()
+            can_pass = self.allow_pass and turn >= self.rounds_before_pass
             for position in range(longest):
                 speaking = [scene for scene in open_scenes if position < len(scene.participants)]
                 routines = {
-                    speakers[scene.id][position].id: speakers[scene.id][position].act(self.spec(scene, speakers[scene.id][position]))
+                    speakers[scene.id][position].id: speakers[scene.id][position].act(
+                        self.spec(scene, speakers[scene.id][position], can_pass=can_pass)
+                    )
                     for scene in speaking
                 }
                 replies = context.scheduler.run(routines)
                 if self.avoid_repeats:
                     chosen = {scene.id: speakers[scene.id][position] for scene in speaking}
-                    replies = self.retry_repeats(speaking, chosen, replies, scenes, context)
+                    replies = self.retry_repeats(speaking, chosen, replies, scenes, context, can_pass)
                 for scene in speaking:
                     speaker = speakers[scene.id][position]
                     reply = str(replies[speaker.id])
                     slot = turn * len(scene.participants) + position
                     others = [e.id for e in scene.participants if e is not speaker]
-                    if self.allow_pass and is_pass(reply):
+                    if can_pass and is_pass(reply):
                         context.log.emit(TurnPassed, actor=speaker.id, targets=others, scene_id=scene.id, turn=slot)
                         continue
                     text = clean_speech(reply)
@@ -198,6 +206,7 @@ class Conversations:
         replies: dict[str, Any],
         scenes: list[Scene],
         context: StepContext,
+        can_pass: bool,
     ) -> dict[str, Any]:
         """Asks again, in one batch, every speaker whose reply copies a line already said this step.
 
@@ -210,6 +219,7 @@ class Conversations:
             replies: Each speaker's reply, by entity id.
             scenes: Every scene of the step.
             context: The step's scheduler.
+            can_pass: Whether speakers may pass this turn.
 
         Returns:
             The replies, with each copied one replaced by the speaker's second answer.
@@ -219,25 +229,26 @@ class Conversations:
         for scene in speaking:
             speaker = chosen[scene.id]
             reply = str(replies[speaker.id])
-            if self.allow_pass and is_pass(reply):
+            if can_pass and is_pass(reply):
                 continue
             text = clean_speech(reply)
             copied = copied_line(text, said)
             if copied is None:
                 said.append(text)
             else:
-                retries[speaker.id] = speaker.act(self.spec(scene, speaker, copied))
+                retries[speaker.id] = speaker.act(self.spec(scene, speaker, copied, can_pass))
         if not retries:
             return replies
         return {**replies, **context.scheduler.run(retries)}
 
-    def spec(self, scene: Scene, speaker: Entity, copied: str | None = None) -> ActionSpec:
+    def spec(self, scene: Scene, speaker: Entity, copied: str | None = None, can_pass: bool | None = None) -> ActionSpec:
         """Builds the decision for a speaker's turn from the scene so far.
 
         Args:
             scene: The scene the speaker is in.
             speaker: Who is speaking.
             copied: A line the speaker's last reply copied, to warn them off when asking again.
+            can_pass: Whether the speaker may pass; whenever passing is allowed by default.
 
         Returns:
             The decision.
@@ -249,7 +260,7 @@ class Conversations:
             situation = f"You run into {others}. Start a conversation."
         if copied:
             situation += f'\n\nThis was already said: "{copied}" Do not repeat it. Say something new, in your own words.'
-        if not self.allow_pass:
+        if not (self.allow_pass if can_pass is None else can_pass):
             return ActionSpec(self.call_to_action, situation=situation, purpose="speak", max_tokens=self.max_tokens)
         return ActionSpec(
             f"{self.call_to_action} {self.pass_instruction}",

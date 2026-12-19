@@ -186,7 +186,7 @@ def board_tools(board: TaskBoard) -> list[Tool]:
         return board.render()
 
     return [
-        Tool("read_board", "See every task on the board, who holds it, and its status.", run=read_board),
+        Tool("read_board", "See every task on the board, who holds it, and its status.", run=read_board, repeat=False),
         Tool("add_task", "Add a new task to the board for anyone to claim.", AddTask, add_task, public=True),
         Tool("claim_task", "Claim one open task to work on. You can hold one task at a time.", ClaimTask, claim_task),
         Tool(
@@ -283,6 +283,7 @@ class Workshop(Scenario):
             memory="I was at stand-up with {others}.",
             order="random",
             allow_pass=True,
+            rounds_before_pass=1,
             rounds=params.standup_rounds,
             end_when_all_pass=True,
         )

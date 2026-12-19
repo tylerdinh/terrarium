@@ -6,13 +6,15 @@ from typing import TYPE_CHECKING, Any
 
 from terrarium.clock import Clock
 from terrarium.context import StepContext
-from terrarium.conversations import clean_speech
+from terrarium.conversations import clean_speech, copied_line
 from terrarium.entity import ActionSpec, Component, Entity
 from terrarium.events import MessageSent
 from terrarium.phases import Phase, StepRecord
 
 if TYPE_CHECKING:
     from terrarium.game_master import GameMaster
+
+RECENT = 50
 
 
 @dataclass
@@ -133,6 +135,7 @@ class Messaging:
         self.channels: dict[str, Channel] = {}
         self.clock = clock
         self.next_id = 0
+        self.recent: list[str] = []
         for channel in channels or []:
             self.add_channel(channel)
 
@@ -239,6 +242,7 @@ class Messaging:
             text=text,
         )
         self.next_id += 1
+        self.recent = [*self.recent, text][-RECENT:]
         context.log.emit(
             MessageSent,
             actor=message.sender,
@@ -264,13 +268,18 @@ class Messaging:
             entity.observe(message.render(entity.id, self.clock), "message")
 
     def get_state(self) -> dict[str, Any]:
-        """Returns the channels and their members, and the next message id."""
-        return {"channels": [asdict(channel) for channel in self.channels.values()], "next_id": self.next_id}
+        """Returns the channels and their members, the next message id, and the recent messages' text."""
+        return {
+            "channels": [asdict(channel) for channel in self.channels.values()],
+            "next_id": self.next_id,
+            "recent": list(self.recent),
+        }
 
     def set_state(self, state: dict[str, Any]) -> None:
-        """Restores the channels and the next message id."""
+        """Restores the channels, the next message id and the recent messages' text."""
         self.channels = {channel["name"]: Channel(**channel) for channel in state.get("channels", [])}
         self.next_id = state.get("next_id", 0)
+        self.recent = list(state.get("recent", []))
 
 
 class Post(Phase):
@@ -284,13 +293,16 @@ class Post(Phase):
         skip: str = "no message",
         eligible: Callable[[Entity], bool] | None = None,
         max_tokens: int = 150,
+        avoid_repeats: bool = True,
         **options: Any,
     ):
         """Creates the phase where each entity may send one message.
 
         Every eligible entity chooses a channel, a person or no message, all in one batch;
         those who chose a destination then write the message, in one batch. Messages are
-        delivered at the next commit.
+        delivered at the next commit. When repeats are avoided, a writer whose message
+        mostly copies one of the world's recent messages, their own included, is asked
+        once more; a second copy is sent.
 
         Args:
             messaging: The message service.
@@ -299,6 +311,7 @@ class Post(Phase):
             skip: The option for sending nothing.
             eligible: Decides who may post; every active entity taking part by default.
             max_tokens: Longest message.
+            avoid_repeats: Ask a writer again when their message copies a recent one.
             **options: Phase options: announce, commit, name, when.
         """
         super().__init__(**options)
@@ -308,6 +321,22 @@ class Post(Phase):
         self.skip = skip
         self.eligible = eligible or (lambda entity: entity.active)
         self.max_tokens = max_tokens
+        self.avoid_repeats = avoid_repeats
+
+    def write_spec(self, destination: str, copied: str | None = None) -> ActionSpec:
+        """Builds the decision that writes a message, warning the writer off a message it copied.
+
+        Args:
+            destination: The channel or person the message goes to.
+            copied: A recent message the writer's last attempt copied.
+
+        Returns:
+            The decision.
+        """
+        situation = f'This was already sent: "{copied}" Do not repeat it. Write something new.' if copied else ""
+        return ActionSpec(
+            self.write.format(destination=destination), situation=situation, purpose="post:write", max_tokens=self.max_tokens
+        )
 
     def run(self, gm: GameMaster, step: StepRecord, context: StepContext) -> None:
         """Lets every eligible entity choose where to write, write, and send."""
@@ -321,13 +350,18 @@ class Post(Phase):
             }
         )
         writers = [(entity, str(choices[entity.id])) for entity in people if choices.get(entity.id, self.skip) != self.skip]
-        texts = context.scheduler.run(
-            {
-                entity.id: entity.act(
-                    ActionSpec(self.write.format(destination=destination), purpose="post:write", max_tokens=self.max_tokens)
-                )
-                for entity, destination in writers
-            }
-        )
+        texts = context.scheduler.run({entity.id: entity.act(self.write_spec(destination)) for entity, destination in writers})
+        if self.avoid_repeats:
+            sent = list(self.messaging.recent)
+            retries = {}
+            for entity, destination in writers:
+                text = clean_speech(str(texts[entity.id]))
+                copied = copied_line(text, sent)
+                if copied is None:
+                    sent.append(text)
+                else:
+                    retries[entity.id] = entity.act(self.write_spec(destination, copied))
+            if retries:
+                texts = {**texts, **context.scheduler.run(retries)}
         for entity, destination in writers:
             self.messaging.send(entity, destination, clean_speech(str(texts[entity.id])), context)
