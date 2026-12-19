@@ -7,11 +7,11 @@ from terrarium.game_master import GameMaster
 from terrarium.knowledge import Secrets
 from terrarium.phases import Measure, Meet, Rules, Whisper
 from terrarium.rng import Streams
-from terrarium.scenario import Params, Scenario, World, register
+from terrarium.scenario import Scenario, World, register
 from terrarium.scenarios.clocktower.report import report
 from terrarium.scenarios.clocktower.roles import ROLES, SETUP, of_kind
 from terrarium.scenarios.clocktower.storyteller import Grimoire, Storyteller, alive
-from terrarium.scenarios.common import big_five, names_for
+from terrarium.scenarios.common import TalkParams, big_five, names_for
 from terrarium.spaces import Table
 from terrarium.state import Probe
 
@@ -30,8 +30,9 @@ GOALS = {
 }
 
 
-class ClocktowerParams(Params):
+class ClocktowerParams(TalkParams):
     players: int = 8
+    talk_rounds: int = 1
     nominations: int = 3
     whisper_rounds: int = 1
     reveal_whispers: bool = False
@@ -141,9 +142,10 @@ class Clocktower(Scenario):
         )
         storyteller = Storyteller(grimoire, defense, params.nominations)
         talk = Conversations(
-            turns_per_participant=1,
+            rounds=params.talk_rounds,
             call_to_action="Speak to the whole town. Share or ask for information, make or question claims, or raise suspicions. One to three sentences.",
             max_tokens=150,
+            **params.talk(),
         )
         suspect = Probe(
             "suspect",

@@ -1,5 +1,8 @@
+from typing import Any, Literal
+
 from terrarium.components import BIG_FIVE
 from terrarium.rng import Streams
+from terrarium.scenario import Params
 
 NAMES = [
     "Ada", "Bruno", "Chloe", "Dev", "Esme", "Farid", "Greta", "Hugo",
@@ -23,3 +26,13 @@ def big_five(streams: Streams, entity_id: str) -> dict[str, str]:
     """Draws a low, moderate or high level for each Big Five trait from the entity's own stream."""
     rng = streams.get("personas", entity_id)
     return {trait: rng.choice(["low", "moderate", "high"]) for trait in BIG_FIVE}
+
+
+class TalkParams(Params):
+    order: Literal["fixed", "random"] = "fixed"
+    allow_pass: bool = False
+    end_when_all_pass: bool = False
+
+    def talk(self) -> dict[str, Any]:
+        """Returns the turn-taking settings to pass to Conversations: speaking order, passing and early ending."""
+        return {"order": self.order, "allow_pass": self.allow_pass, "end_when_all_pass": self.end_when_all_pass}

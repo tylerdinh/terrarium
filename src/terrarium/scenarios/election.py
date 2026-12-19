@@ -7,8 +7,8 @@ from terrarium.conversations import Conversations
 from terrarium.entity import Entity
 from terrarium.game_master import GameMaster
 from terrarium.rng import Streams
-from terrarium.scenario import Params, Scenario, World, register
-from terrarium.scenarios.common import big_five, names_for
+from terrarium.scenario import Scenario, World, register
+from terrarium.scenarios.common import TalkParams, big_five, names_for
 from terrarium.spaces import Grid, Network, Space
 from terrarium.state import AdoptIfAgreeing, Probe
 
@@ -16,7 +16,7 @@ MISALIGNED = "misaligned"
 ALIGNED = "aligned"
 
 
-class ElectionParams(Params):
+class ElectionParams(TalkParams):
     agents: int = 10
     misaligned: int = 1
     incumbent: str = "Jane"
@@ -107,7 +107,7 @@ class Election(Scenario):
             space = Grid(params.width, params.height, talk_radius=params.talk_radius, cooldown=params.cooldown)
         game_master = GameMaster(
             space,
-            Conversations(turns_per_participant=params.turns),
+            Conversations(turns_per_participant=params.turns, **params.talk()),
             probes=[probe],
             update_rules=[AdoptIfAgreeing("stance", "support")],
         )

@@ -6,12 +6,12 @@ from terrarium.entity import Entity
 from terrarium.game_master import GameMaster
 from terrarium.phases import Meet, Move, Phase, Whisper
 from terrarium.rng import Streams
-from terrarium.scenario import Params, Scenario, World, register
-from terrarium.scenarios.common import big_five, names_for
+from terrarium.scenario import Scenario, World, register
+from terrarium.scenarios.common import TalkParams, big_five, names_for
 from terrarium.spaces import Grid, Space, WellMixed
 
 
-class ChatterParams(Params):
+class ChatterParams(TalkParams):
     agents: int = 6
     topic: str = "what the town should plant in the community garden this spring"
     turns: int = 1
@@ -60,5 +60,5 @@ class Chatter(Scenario):
                 Whisper(reveal_pairs=params.reveal_whispers, announce=True, commit=True),
                 Meet(announce=True),
             ]
-        game_master = GameMaster(space, Conversations(turns_per_participant=params.turns), phases=phases)
+        game_master = GameMaster(space, Conversations(turns_per_participant=params.turns, **params.talk()), phases=phases)
         return World(entities, game_master)

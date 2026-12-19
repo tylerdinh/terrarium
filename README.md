@@ -21,11 +21,12 @@ uv run terrarium scenarios                     # list scenarios
 uv run terrarium run election --set world='"network"' --set agents=16 --watch
 uv run terrarium run election --set mind='"rich"' --watch
 uv run terrarium run clocktower --set players=10 --watch   # social deduction with hidden roles
+uv run terrarium run chatter --set turns=6 --set order=random --set allow_pass=true --set end_when_all_pass=true --watch
 uv run terrarium report runs/clocktower-seed0             # who won, and how well the town found the Demon
 uv run terrarium run workshop --steps 8 --watch            # a team on a clock using tools, channels and stand-ups
 ```
 
-Beyond moving and talking, agents can use typed tools that change the world in code, send messages in channels and direct messages, and live on a simulated clock; group discussions can let speakers pass. `docs/guides/writing-a-scenario.md` shows how.
+Beyond moving and talking, agents can use typed tools that change the world in code, send messages in channels and direct messages, and live on a simulated clock; group discussions can let speakers pass. In chatter, election and clocktower, `--set order=random`, `allow_pass=true` and `end_when_all_pass=true` change how conversations take turns, and `turns` (or `talk_rounds` in clocktower) sets how many rounds they can run. `docs/guides/writing-a-scenario.md` shows how.
 
 Runs use a deterministic fake model by default. To use a local Hugging Face model:
 
