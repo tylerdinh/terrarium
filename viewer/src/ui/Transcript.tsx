@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { RunIndex, SceneState } from "../model";
+import { MONO_DEFAULT, readable, type RunIndex, type SceneState } from "../model";
 
 interface TranscriptProps {
   index: RunIndex;
@@ -16,6 +16,7 @@ interface TranscriptProps {
  */
 export function Transcript({ index, scene, children }: TranscriptProps) {
   const names = new Map(index.entities.map((entity) => [entity.id, entity.name]));
+  const colors = new Map(scene.agents.filter((agent) => agent.color).map((agent) => [agent.id, agent.color as string]));
   const conversations = scene.step?.scenes ?? [];
   const turns = Math.max(scene.step?.turns ?? 0, 1);
   const slot = scene.talkPhase < 0 ? -1 : Math.floor(scene.talkPhase * turns);
@@ -43,7 +44,9 @@ export function Transcript({ index, scene, children }: TranscriptProps) {
             const state = line.turn < slot ? "said" : line.turn === slot ? "saying" : "unsaid";
             return (
               <p key={line.turn} className={`line ${state}`}>
-                <span className="speaker">{names.get(line.speaker) ?? line.speaker}</span>
+                <span className="speaker" style={{ color: readable(colors.get(line.speaker) ?? MONO_DEFAULT) }}>
+                  {names.get(line.speaker) ?? line.speaker}
+                </span>
                 {line.text}
               </p>
             );

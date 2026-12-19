@@ -237,3 +237,5 @@ __marimo__/
 runs/
 node_modules/
 viewer/dist/
+docs/research/*/images/
+docs/research/*/sounds/

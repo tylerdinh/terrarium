@@ -44,13 +44,13 @@ export function Diorama({ world }: DioramaProps) {
   const baseDepth = world.height * TILE + 0.5;
   return (
     <group>
-      <mesh position={[0, -0.08 - BASE_HEIGHT / 2, 0]} receiveShadow castShadow>
+      <mesh position={[0, -0.08 - BASE_HEIGHT / 2, 0]}>
         <boxGeometry args={[baseWidth, BASE_HEIGHT, baseDepth]} />
-        <meshStandardMaterial color={theme.base} roughness={0.95} />
+        <meshPhysicalMaterial color={theme.base} roughness={0.45} clearcoat={0.4} />
       </mesh>
-      <instancedMesh ref={tiles} args={[undefined, undefined, count]} receiveShadow>
+      <instancedMesh ref={tiles} args={[undefined, undefined, count]}>
         <boxGeometry args={[TILE - GAP, 0.08, TILE - GAP]} />
-        <meshStandardMaterial roughness={0.9} />
+        <meshPhysicalMaterial roughness={0.3} clearcoat={1} clearcoatRoughness={0.08} />
       </instancedMesh>
     </group>
   );

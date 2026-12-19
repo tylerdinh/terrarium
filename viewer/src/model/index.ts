@@ -101,6 +101,8 @@ export interface RunIndex {
 }
 
 export const TILE = 1.5;
+export const HOP_SETTLE = 1.8;
+export const MONO_DEFAULT = "#8FD3FF";
 const MOVE_WINDOW = 0.3;
 
 export interface AgentView {
@@ -110,15 +112,17 @@ export interface AgentView {
   home: Vec3;
   talking: number;
   speaking: number;
-  walking: number;
+  hop: number;
   color: string | null;
   state: Record<string, unknown>;
 }
 
 export interface BubbleView {
   agentId: string;
+  key: string;
   text: string;
   opacity: number;
+  progress: number;
 }
 
 export interface LinkView {
@@ -283,7 +287,8 @@ export function buildIndex(log: ParsedLog): RunIndex {
 }
 
 /**
- * Reads the scenario's display hints from the run header.
+ * Reads the scenario's display hints from the run header. Agents without a colored
+ * state all share one color.
  *
  * @param header The run header.
  * @returns Which state variable colors agents, and the label and color of each value.
@@ -449,12 +454,13 @@ export function sceneAt(index: RunIndex, time: number): SceneState {
       return [entity.id, lerp3(from, to, walk)];
     }),
   );
-  const walking = new Map<string, number>(
+  const hops = new Map<string, number>(
     index.entities.map((entity) => {
       const from = before.get(entity.id);
       const to = after.get(entity.id);
       const moving = from && to && (from[0] !== to[0] || from[2] !== to[2]);
-      return [entity.id, moving && phase < moveWindow ? Math.sin(Math.PI * walk) : 0];
+      const progress = moveWindow > 0 ? phase / moveWindow : -1;
+      return [entity.id, moving && progress < HOP_SETTLE ? progress : -1];
     }),
   );
   const startState = stateBefore(index, t);
@@ -490,7 +496,7 @@ export function sceneAt(index: RunIndex, time: number): SceneState {
     if (line) {
       const local = talkPhase * turns - slot;
       const opacity = smoothstep(0, 0.12, local) * (1 - smoothstep(0.88, 1, local));
-      bubbles.push({ agentId: line.speaker, text: line.text, opacity });
+      bubbles.push({ agentId: line.speaker, key: `${line.sceneId}-${line.turn}`, text: line.text, opacity, progress: local });
       speaking.set(line.speaker, opacity);
       activeLines.push(line);
     }
@@ -514,7 +520,7 @@ export function sceneAt(index: RunIndex, time: number): SceneState {
       home,
       talking: center ? envelope : 0,
       speaking: speaking.get(entity.id) ?? 0,
-      walking: walking.get(entity.id) ?? 0,
+      hop: hops.get(entity.id) ?? -1,
       color: agentColor(index.view, startState.get(entity.id), endState.get(entity.id), recolor),
       state: (recolor < 0.5 ? startState.get(entity.id) : endState.get(entity.id)) ?? {},
     };
@@ -538,4 +544,31 @@ function agentColor(view: ViewHints, from: Record<string, unknown> | undefined, 
   const end = colorOf(view, to?.[view.colorBy]) ?? start;
   if (!start || !end) return start ?? end;
   return k <= 0 ? start : mixColor(start, end, k);
+}
+
+/**
+ * Returns the steps worth marking on the timeline: a change of state, an announcement
+ * or a removal. Ordinary conversations happen nearly every step, so they aren't marked.
+ *
+ * @param index The run index.
+ * @returns Step numbers in order.
+ */
+export function eventSteps(index: RunIndex): number[] {
+  const steps = new Set<number>();
+  index.steps.forEach((step) => {
+    if (step.notices.length > 0) steps.add(step.t);
+  });
+  index.changes.forEach((changes) => changes.forEach((change) => steps.add(change.t)));
+  index.removedAt.forEach((t) => steps.add(t));
+  return [...steps].sort((a, b) => a - b);
+}
+
+/**
+ * Returns a darker version of a color that stays readable as text on frosted white.
+ *
+ * @param hex The color.
+ * @returns The color mixed toward navy ink.
+ */
+export function readable(hex: string): string {
+  return mixColor(hex, "#12314F", 0.45);
 }

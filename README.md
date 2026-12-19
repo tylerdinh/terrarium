@@ -4,23 +4,36 @@ Terrarium is an engine for generative agent-based modeling: simulations where ma
 
 ## Quick start
 
+You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org). From the repository folder:
+
 ```sh
-uv sync
-uv run terrarium scenarios
-uv run terrarium run election --steps 12
-uv run terrarium metrics runs/election-seed0/log.jsonl --var stance --value misaligned
+uv run terrarium
+```
+
+That's it. It simulates three demo runs, builds the viewer the first time, and opens it in your browser. Press Ctrl+C to stop.
+
+## Running your own
+
+```sh
+uv run terrarium run election --watch          # run a simulation and watch it live
+uv run terrarium view                          # open the latest run in the viewer
+uv run terrarium scenarios                     # list scenarios
+uv run terrarium run election --set world='"network"' --set agents=16 --watch
+uv run terrarium run election --set mind='"rich"' --watch
 ```
 
 Runs use a deterministic fake model by default. To use a local Hugging Face model:
 
 ```sh
 uv sync --extra hf
-uv run terrarium run election --backend hf --model Qwen/Qwen3-4B-Instruct-2507 --steps 12 --profile
+uv run terrarium run election --backend hf --model Qwen/Qwen3-4B-Instruct-2507 --steps 12 --watch
 ```
 
-Other commands: `sweep` (seeds and parameter grids, loading the model once), `resume`, `branch`, `serve` (live streaming) and `schema`.
+Other commands: `sweep` (seeds and parameter grids, loading the model once), `resume`, `branch`, `metrics`, `serve` (live streaming only) and `schema`.
 
-## Viewer
+In the viewer: Space plays and pauses, the arrow keys step, drag to orbit, scroll to zoom, and click an agent to follow it and see its details.
+
+## Developing the viewer
 
 ```sh
 cd viewer
@@ -28,7 +41,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5174/?log=/runs/election-seed0/log.jsonl`, or drop a `log.jsonl` onto the page. To follow a run live, start `uv run terrarium serve` and open `http://localhost:5174/?live=<run id>`.
+Then open `http://localhost:5174/?log=/runs/<run id>/log.jsonl`.
 
 ## Docs
 

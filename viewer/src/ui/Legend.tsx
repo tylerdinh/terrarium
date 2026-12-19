@@ -19,8 +19,8 @@ export function Legend({ index, scene }: LegendProps) {
       {Object.entries(values).map(([value, hint]) => {
         const count = scene.agents.filter((agent) => agent.state[colorBy] === value).length;
         return (
-          <span key={value} style={{ color: hint.color }}>
-            {hint.label} <strong>{count}</strong>
+          <span key={value} style={{ borderBottomColor: hint.color }}>
+            {hint.label} <strong key={count}>{count}</strong>
           </span>
         );
       })}

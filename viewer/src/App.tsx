@@ -3,15 +3,16 @@ import { Canvas } from "@react-three/fiber";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveLog, type LiveStatus } from "./log/live";
 import { fetchLog, LogError, parseLog, type ParsedLog } from "./log/load";
-import { buildIndex, sceneAt, type RunIndex } from "./model";
+import { buildIndex, eventSteps, sceneAt, type RunIndex } from "./model";
+import { CameraOffset } from "./scene/CameraOffset";
 import { CameraRig } from "./scene/CameraRig";
-import { theme } from "./scene/theme";
 import { World } from "./scene/World";
 import { Inspector } from "./ui/Inspector";
 import { Legend } from "./ui/Legend";
 import { Timeline } from "./ui/Timeline";
 import { Transcript } from "./ui/Transcript";
 import { usePlayback } from "./ui/usePlayback";
+import { usePrefersReducedMotion } from "./ui/usePrefersReducedMotion";
 
 /**
  * Turns any thrown value into a message for the user.
@@ -60,7 +61,7 @@ export function App() {
 
   return (
     <div
-      className={`app${dragging ? " dragging" : ""}`}
+      className={`app${dragging ? " dragging" : ""}${index?.world.kind === "network" ? " night" : ""}`}
       onDragOver={(event) => {
         event.preventDefault();
         setDragging(true);
@@ -77,7 +78,9 @@ export function App() {
         <Run key={index.header.run_id} index={index} live={liveUrl ? live.status : null} />
       ) : liveUrl ? (
         <div className="empty-state">
-          <p className="muted">Waiting for the run to start streaming.</p>
+          <div className="empty-card">
+            <p className="muted">Waiting for the run to start streaming.</p>
+          </div>
         </div>
       ) : (
         <Empty onOpen={openFile} />
@@ -107,23 +110,25 @@ interface EmptyProps {
 function Empty({ onOpen }: EmptyProps) {
   return (
     <div className="empty-state">
-      <h1>Terrarium</h1>
-      <p className="muted">Drop a run log here, or open one.</p>
-      <label className="button">
-        Open log
-        <input
-          type="file"
-          accept=".jsonl,.json,.log"
-          hidden
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) onOpen(file);
-          }}
-        />
-      </label>
-      <p className="hint">
-        Create one with <code>terrarium run chatter</code>, then drop <code>runs/chatter-seed0/log.jsonl</code>.
-      </p>
+      <div className="empty-card">
+        <h1>Terrarium</h1>
+        <p className="muted">Drop a run log here, or open one.</p>
+        <label className="button">
+          Open log
+          <input
+            type="file"
+            accept=".jsonl,.json,.log"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) onOpen(file);
+            }}
+          />
+        </label>
+        <p className="hint">
+          Create one with <code>terrarium run chatter</code>, then drop <code>runs/chatter-seed0/log.jsonl</code>.
+        </p>
+      </div>
     </div>
   );
 }
@@ -132,6 +137,8 @@ interface RunProps {
   index: RunIndex;
   live: LiveStatus | null;
 }
+
+const PANEL_SHIFT = (360 + 12) / 2;
 
 const LIVE_LABELS: Record<LiveStatus, string> = {
   connecting: "Connecting",
@@ -160,6 +167,8 @@ function Run({ index, live }: RunProps) {
   const [followId, setFollowId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("agent"));
   const followed = scene.agents.find((agent) => agent.id === followId) ?? null;
   const radius = index.world.extent;
+  const reducedMotion = usePrefersReducedMotion();
+  const marks = useMemo(() => eventSteps(index), [index]);
   const { setTime, toggle } = playback;
 
   useEffect(() => {
@@ -184,14 +193,11 @@ function Run({ index, live }: RunProps) {
     <>
       <div className="stage">
         <Canvas
-          shadows
-          camera={{ position: index.world.kind === "network" ? [0, radius * 0.45, radius * 1.55] : [0, radius * 2.1, radius * 2.4], fov: 38 }}
+          camera={{ position: index.world.kind === "network" ? [0, radius * 0.5, radius * 2.1] : [0, radius * 2.3, radius * 2.75], fov: 38 }}
           dpr={[1, 2]}
         >
-          <color attach="background" args={[theme.background]} />
-          <fog attach="fog" args={[theme.background, radius * 3.5, radius * 7]} />
           <Suspense fallback={null}>
-            <World scene={scene} world={index.world} selectedId={followId} onSelect={setFollowId} />
+            <World scene={scene} world={index.world} selectedId={followId} onSelect={setFollowId} reducedMotion={reducedMotion} />
           </Suspense>
           <OrbitControls
             makeDefault
@@ -201,6 +207,7 @@ function Run({ index, live }: RunProps) {
             maxDistance={radius * 5}
           />
           <CameraRig follow={followed?.position ?? null} />
+          <CameraOffset pixels={PANEL_SHIFT} />
         </Canvas>
         <div className="run-info">
           <h1>{index.header.scenario}</h1>
@@ -238,7 +245,7 @@ function Run({ index, live }: RunProps) {
       <Transcript index={index} scene={scene}>
         {followed && <Inspector index={index} agent={followed} time={playback.time} onClose={() => setFollowId(null)} />}
       </Transcript>
-      <Timeline playback={playback} duration={index.duration} onScrub={() => setFollowing(false)} />
+      <Timeline playback={playback} duration={index.duration} marks={marks} onScrub={() => setFollowing(false)} />
     </>
   );
 }

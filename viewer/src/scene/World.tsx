@@ -1,29 +1,36 @@
 import { QuadraticBezierLine } from "@react-three/drei";
+import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { useMemo } from "react";
 import { BufferGeometry, Float32BufferAttribute } from "three";
 import type { SceneState, WorldInfo } from "../model";
 import { Agent } from "./Agent";
+import { Atmosphere } from "./Atmosphere";
 import { Bubble } from "./Bubble";
 import { Diorama } from "./Diorama";
-import { theme } from "./theme";
+import { EventBubbles } from "./EventBubbles";
+import { day, night, theme } from "./theme";
 
 interface WorldProps {
   scene: SceneState;
   world: WorldInfo;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  reducedMotion: boolean;
 }
 
 /**
- * Draws the whole world for one moment: floor, agents, conversation links and speech bubbles.
- * It holds no animation state of its own, so the same input always draws the same frame.
+ * Draws the whole world for one moment. Grid and text worlds are a daylight diorama;
+ * network worlds are a night sky of glass orbs with glowing cores. The scene holds no
+ * animation state of its own, so the same input always draws the same frame.
  *
- * @param props The scene state, the world's shape, the selected agent and the click handler.
+ * @param props The scene state, the world's shape, the selected agent, the click handler, and reduced motion.
  * @returns The world's scene graph.
  */
-export function World({ scene, world, selectedId, onSelect }: WorldProps) {
+export function World({ scene, world, selectedId, onSelect, reducedMotion }: WorldProps) {
   const positions = new Map(scene.agents.map((agent) => [agent.id, agent.position]));
   const network = world.kind === "network";
+  const mood = network ? night : day;
+  const lift = network ? 0.45 : 1.3;
   const edges = useMemo(() => {
     if (!network) return null;
     const home = new Map(scene.agents.map((agent) => [agent.id, agent.home]));
@@ -37,38 +44,23 @@ export function World({ scene, world, selectedId, onSelect }: WorldProps) {
     geometry.setAttribute("position", new Float32BufferAttribute(points, 3));
     return geometry;
   }, [network, world]);
+
   return (
     <group>
-      <ambientLight intensity={0.55} />
-      <directionalLight
-        position={[world.extent * 0.6, world.extent * 1.6, world.extent * 0.9]}
-        intensity={1.6}
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-world.extent * 1.3}
-        shadow-camera-right={world.extent * 1.3}
-        shadow-camera-top={world.extent * 1.3}
-        shadow-camera-bottom={-world.extent * 1.3}
-      />
+      <Atmosphere mood={mood} extent={world.extent} floor={!network} />
       {world.kind === "grid" ? (
         <Diorama world={world} />
       ) : network ? (
         edges && (
           <lineSegments geometry={edges}>
-            <lineBasicMaterial color={theme.edge} transparent opacity={0.35} />
+            <lineBasicMaterial color={mood.edge} transparent opacity={0.3} />
           </lineSegments>
         )
       ) : (
-        <>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <circleGeometry args={[world.extent, 64]} />
-            <meshStandardMaterial color={theme.floor} roughness={1} />
-          </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]}>
-            <ringGeometry args={[world.extent - 0.04, world.extent, 96]} />
-            <meshBasicMaterial color={theme.floorEdge} />
-          </mesh>
-        </>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
+          <circleGeometry args={[world.extent, 96]} />
+          <meshPhysicalMaterial color={theme.tile} roughness={0.3} clearcoat={1} clearcoatRoughness={0.08} />
+        </mesh>
       )}
       {scene.links.map((link) => {
         const from = positions.get(link.from);
@@ -77,17 +69,17 @@ export function World({ scene, world, selectedId, onSelect }: WorldProps) {
         return (
           <QuadraticBezierLine
             key={`${link.from}-${link.to}`}
-            start={network ? from : [from[0], 0.05, from[2]]}
-            end={network ? to : [to[0], 0.05, to[2]]}
+            start={network ? from : [from[0], 0.06, from[2]]}
+            end={network ? to : [to[0], 0.06, to[2]]}
             mid={
               network
                 ? [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2]
-                : [(from[0] + to[0]) / 2, 0.05 + Math.hypot(to[0] - from[0], to[2] - from[2]) * 0.18, (from[2] + to[2]) / 2]
+                : [(from[0] + to[0]) / 2, 0.06 + Math.hypot(to[0] - from[0], to[2] - from[2]) * 0.18, (from[2] + to[2]) / 2]
             }
-            color={theme.link}
-            lineWidth={network ? 2.5 + link.strength * 1.5 : 1.5}
+            color={mood.link}
+            lineWidth={network ? 2 + link.strength * 1.5 : 2}
             transparent
-            opacity={link.strength * (network ? 0.95 : 0.8)}
+            opacity={link.strength * 0.9}
           />
         );
       })}
@@ -99,13 +91,30 @@ export function World({ scene, world, selectedId, onSelect }: WorldProps) {
           selected={agent.id === selectedId}
           onSelect={onSelect}
           shape={network ? "node" : "figure"}
+          mood={mood}
+          bounce={reducedMotion ? 0 : 1}
         />
       ))}
+      {!reducedMotion && <EventBubbles bubbles={scene.bubbles} positions={positions} lift={lift} />}
       {scene.bubbles.map((bubble) => {
         const position = positions.get(bubble.agentId);
         if (!position || bubble.opacity <= 0.01) return null;
-        return <Bubble key={bubble.agentId} position={position} text={bubble.text} opacity={bubble.opacity} lift={network ? 0.85 : 1.95} />;
+        return (
+          <Bubble
+            key={bubble.agentId}
+            position={position}
+            text={bubble.text}
+            opacity={bubble.opacity}
+            progress={reducedMotion ? 0.5 : bubble.progress}
+            lift={network ? 0.9 : 1.85}
+          />
+        );
       })}
+      {network && (
+        <EffectComposer>
+          <Bloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.2} intensity={0.45} />
+        </EffectComposer>
+      )}
     </group>
   );
 }

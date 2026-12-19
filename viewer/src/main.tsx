@@ -1,8 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource/inter/400.css";
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/600.css";
+import "@fontsource/selawik/400.css";
+import "@fontsource/selawik/600.css";
 import { App } from "./App";
 import "./styles.css";
 

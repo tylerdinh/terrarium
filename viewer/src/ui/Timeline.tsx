@@ -1,18 +1,21 @@
+import type React from "react";
 import { SPEEDS, type Playback } from "./usePlayback";
 
 interface TimelineProps {
   playback: Playback;
   duration: number;
+  marks: number[];
   onScrub?: () => void;
 }
 
 /**
- * Shows play controls, a scrubbable timeline and the playback speed.
+ * Shows the play button, a glass-tube timeline with a tick for each step where something
+ * happened, and the playback speed.
  *
- * @param props The playback clock, the run's length in steps, and a callback when the user scrubs.
+ * @param props The playback clock, the run's length in steps, the steps to mark, and a callback when the user scrubs.
  * @returns The timeline bar.
  */
-export function Timeline({ playback, duration, onScrub }: TimelineProps) {
+export function Timeline({ playback, duration, marks, onScrub }: TimelineProps) {
   const step = Math.min(Math.floor(playback.time), duration - 1);
   return (
     <div className="timeline">
@@ -38,6 +41,12 @@ export function Timeline({ playback, duration, onScrub }: TimelineProps) {
       <span className="step-label">
         Step {step + 1} <span className="muted">of {duration}</span>
       </span>
+      <div className="tube" style={{ "--progress": `${(playback.time / Math.max(duration, 1)) * 100}%` } as React.CSSProperties}>
+        <div className="ticks" aria-hidden>
+          {marks.map((step) => (
+            <span key={step} style={{ left: `${((step + 0.5) / Math.max(duration, 1)) * 100}%` }} />
+          ))}
+        </div>
       <input
         className="scrubber"
         type="range"
@@ -51,6 +60,7 @@ export function Timeline({ playback, duration, onScrub }: TimelineProps) {
           playback.setTime(Number(event.target.value));
         }}
       />
+      </div>
       <select className="speed" value={playback.speed} onChange={(event) => playback.setSpeed(Number(event.target.value))}>
         {SPEEDS.map((speed) => (
           <option key={speed} value={speed}>

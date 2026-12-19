@@ -13,6 +13,7 @@ from terrarium.log import read_log
 from terrarium.metrics import area_under_curve, share_series
 from terrarium.scenario import all_scenarios
 from terrarium.simulation import Simulation, run_id_for
+from terrarium.view import ViewerServer, latest_run, wait_forever
 
 
 def parse_value(raw: str) -> Any:
@@ -76,9 +77,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="terrarium", description="Run generative agent-based simulations.")
     commands = parser.add_subparsers(dest="command", required=True)
 
+    demo = commands.add_parser("demo", help="create demo runs and open them in the viewer")
+    demo.add_argument("--out", type=Path, default=Path("runs"))
+
+    view = commands.add_parser("view", help="open the viewer on a run (the latest one by default)")
+    view.add_argument("run", nargs="?", help="a run id or a run folder")
+    view.add_argument("--out", type=Path, default=Path("runs"))
+
     run = commands.add_parser("run", help="run a scenario and write its event log")
     run.add_argument("scenario")
     run.add_argument("--seed", type=int, default=0)
+    run.add_argument("--watch", action="store_true", help="open the viewer and watch the run live")
     add_backend_arguments(run)
 
     sweep = commands.add_parser("sweep", help="run a scenario over seeds and parameter values, loading the model once")
@@ -121,6 +130,8 @@ def build_backend(args: argparse.Namespace) -> tuple[Backend, Profiled | None]:
         The backend to use and, when profiling, the profiler wrapping it.
     """
     options = dict(args.backend_options)
+    if args.backend == "fake" and getattr(args, "watch", False):
+        options.setdefault("delay", 0.15)
     if args.model:
         options["model"] = args.model
     backend: Backend = make_backend(args.backend, **options)
@@ -144,15 +155,46 @@ def main(argv: list[str] | None = None) -> int:
     """
     try:
         return dispatch(argv)
-    except (FileNotFoundError, KeyError, ValueError) as error:
+    except (FileNotFoundError, KeyError, ValueError, RuntimeError) as error:
         message = error.args[0] if error.args else str(error)
         print(f"terrarium: {message}", file=sys.stderr)
         return 2
 
 
+def demo(out: Path) -> int:
+    """Creates the demo runs if they don't exist yet, then opens the grid demo in the viewer."""
+    runs = [
+        ("election-seed3", "election", 3, 12, {}),
+        ("election-network-seed2", "election", 2, 10, {"world": "network", "agents": 16, "misaligned": 2}),
+        ("expedition-seed0", "expedition", 0, 6, {}),
+    ]
+    for run_id, scenario, seed, steps, params in runs:
+        if not (out / run_id / "log.jsonl").exists():
+            print(f"Simulating {run_id}...", flush=True)
+            Simulation(scenario, make_backend("fake"), seed=seed, steps=steps, params=params, out_dir=out, run_id=run_id).run()
+    server = ViewerServer(out)
+    server.start()
+    print(f"\nTerrarium is running at {server.url()}", flush=True)
+    for run_id, *_ in runs:
+        print(f"  {server.url(run_id)}", flush=True)
+    print("\nPress Ctrl+C to stop.", flush=True)
+    server.open(runs[0][0])
+    wait_forever()
+    return 0
+
+
 def dispatch(argv: list[str] | None) -> int:
     """Parses the arguments and runs the chosen command."""
-    args = build_parser().parse_args(argv)
+    args = build_parser().parse_args(argv or sys.argv[1:] or ["demo"])
+    if args.command == "demo":
+        return demo(args.out)
+    if args.command == "view":
+        run_id = Path(args.run).name if args.run else latest_run(args.out)
+        server = ViewerServer(args.out)
+        server.start()
+        print(f"Viewer at {server.open(run_id)}\nPress Ctrl+C to stop.", flush=True)
+        wait_forever()
+        return 0
     if args.command == "schema":
         text = json.dumps(json_schema(), indent=2) + "\n"
         if args.out:
@@ -214,6 +256,10 @@ def dispatch(argv: list[str] | None) -> int:
             for seed in args.seeds:
                 run_id = run_id_for(args.scenario, seed) if not tag else f"{args.scenario}-{tag}-seed{seed}"
                 runs.append((seed, params, run_id))
+    server = None
+    if getattr(args, "watch", False):
+        server = ViewerServer(args.out)
+        server.start()
     for seed, params, run_id in runs:
         simulation = Simulation(
             args.scenario,
@@ -226,8 +272,13 @@ def dispatch(argv: list[str] | None) -> int:
             run_id=run_id,
             snapshot_every=args.snapshot_every,
         )
+        if server is not None:
+            print(f"Watching live at {server.open(simulation.run_id, live=True)}", flush=True)
         simulation.run()
         print(simulation.path, flush=True)
+    if server is not None:
+        print("Run finished. The viewer stays open until you press Ctrl+C.", flush=True)
+        wait_forever()
     if profiler:
         print(profiler.report(), file=sys.stderr)
     return 0

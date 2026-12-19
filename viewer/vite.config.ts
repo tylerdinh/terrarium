@@ -29,4 +29,5 @@ function serveRuns(): Plugin {
 export default defineConfig({
   plugins: [react(), serveRuns()],
   server: { port: 5174 },
+  build: { chunkSizeWarningLimit: 2500 },
 });

@@ -78,8 +78,16 @@ async def follow(connection: ServerConnection, runs: Path) -> None:
         return
 
 
-async def serve_runs(runs: Path, host: str, port: int) -> None:
-    """Serves every run in a folder over WebSocket until cancelled."""
+async def serve_runs(runs: Path, host: str, port: int, quiet: bool = False) -> None:
+    """Serves every run in a folder over WebSocket until cancelled.
+
+    Args:
+        runs: The folder that holds one sub-folder per run.
+        host: Interface to listen on.
+        port: Port to listen on.
+        quiet: Don't print the address.
+    """
     async with serve(lambda connection: follow(connection, runs), host, port):
-        print(f"Streaming runs in {runs} at ws://{host}:{port}/<run id>", flush=True)
+        if not quiet:
+            print(f"Streaming runs in {runs} at ws://{host}:{port}/<run id>", flush=True)
         await asyncio.Future()

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { colorOf, type AgentView, type RunIndex } from "../model";
+import { colorOf, readable, type AgentView, type RunIndex } from "../model";
 
 interface InspectorProps {
   index: RunIndex;
@@ -18,6 +18,16 @@ interface InspectorProps {
 function label(index: RunIndex, value: unknown): string {
   if (typeof value === "string") return index.view.values[value]?.label ?? value;
   return JSON.stringify(value);
+}
+
+/**
+ * Darkens a state color for text, or leaves text in the default color.
+ *
+ * @param color The state color, if any.
+ * @returns A readable color, or undefined.
+ */
+function tone(color: string | null): string | undefined {
+  return color ? readable(color) : undefined;
 }
 
 /**
@@ -50,7 +60,7 @@ export function Inspector({ index, agent, time, onClose }: InspectorProps) {
         {Object.entries(agent.state).map(([variable, value]) => (
           <div key={variable} className="field">
             <span className="muted">{variable}</span>
-            <span style={{ color: colorOf(index.view, value) ?? undefined }}>{label(index, value)}</span>
+            <span style={{ color: tone(colorOf(index.view, value)) }}>{label(index, value)}</span>
           </div>
         ))}
         {Object.entries(traits).map(([trait, level]) => (
@@ -65,7 +75,7 @@ export function Inspector({ index, agent, time, onClose }: InspectorProps) {
             {history.map((change, i) => (
               <p key={i}>
                 <span className="muted">Step {change.t + 1}</span> became{" "}
-                <span style={{ color: colorOf(index.view, change.value) ?? undefined }}>{label(index, change.value)}</span>
+                <span style={{ color: tone(colorOf(index.view, change.value)) }}>{label(index, change.value)}</span>
               </p>
             ))}
           </div>
